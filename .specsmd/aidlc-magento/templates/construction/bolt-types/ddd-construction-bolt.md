@@ -595,6 +595,8 @@ The Construction Agent is **bolt-type agnostic** - it reads stages from this fil
 
 Read by `bolt-start.md` to determine which Magento agent handles each stage.
 
+Agent routing in Stages 4 (Implement) uses **story-level routing** via the `stories_execution` field in bolt.md — not unit-level routing. Each story is routed to its designated agent based on `story_type`, enabling parallel execution within groups.
+
 ### Stage 1: Domain Model
 ```yaml
 delegate_to: magento-model-developer
@@ -603,31 +605,22 @@ context_pass: [unit-brief.md, requirements.md, coding-standards.md, magento-modu
 
 ### Stage 2: Technical Design
 ```yaml
-delegate_by_unit_type:
-  module:    magento-module-developer
-  feature:   magento-feature-developer
-  model:     magento-model-developer
-  api:       magento-api-developer
-  catalog:   magento-module-developer
-  orders:    magento-module-developer
-domain_context:
-  catalog:   magento-catalog-analyst
+delegate_to: magento-module-developer   # primary architect for design artifact
+domain_context_by_story_type:
+  catalog:   magento-catalog-analyst    # spawn as read-only subagent, pass output to designer
   orders:    magento-order-analyst
 context_pass: [unit-brief.md, ddd-01-domain-model.md, coding-standards.md, magento-module-structure.md]
 ```
 
 ### Stage 4: Implement
 ```yaml
-delegate_by_unit_type:
-  module:    magento-module-developer
-  feature:   magento-feature-developer
-  model:     magento-model-developer
-  api:       magento-api-developer
-  catalog:   magento-module-developer
-  orders:    magento-module-developer
-domain_context:
-  catalog:   magento-catalog-analyst
-  orders:    magento-order-analyst
+routing: stories_execution              # Read groups from bolt.md frontmatter
+execution:
+  for each group in stories_execution (in order):
+    spawn stories[*].agent for each story in the group
+    if group.parallel == true: run all agents in parallel
+    if group.parallel == false: run agents sequentially
+    if story.domain_context != null: spawn domain_context agent first (read-only), pass output to implementation agent
 context_pass: [unit-brief.md, all bolt folder artifacts, coding-standards.md, magento-module-structure.md, tech-stack.md]
 ```
 
@@ -635,7 +628,8 @@ context_pass: [unit-brief.md, all bolt folder artifacts, coding-standards.md, ma
 ```yaml
 always_delegate_to: [magento-code-reviewer, magento-security-analyst, magento-performance-analyst]
 parallel: true
-additional_by_unit_type:
-  catalog:   magento-index-analyst
+additional_by_story_type:
+  catalog:       magento-index-analyst
+  orders:        magento-index-analyst
 context_pass: [unit-brief.md, all bolt folder artifacts, source code from Stage 4]
 ```

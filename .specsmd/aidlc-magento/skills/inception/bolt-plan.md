@@ -40,8 +40,8 @@ Group User Stories into logical Bolts (execution sessions) that will guide the C
 - **Required**: Unit name
 - **Required**: `unit-brief.md` for the unit (contains `default_bolt_type` if specified)
 - **Required**: Stories for the unit (`stories/*.md`)
-- **Required**: `.specsmd/aidlc/memory-bank.yaml` - artifact schema
-- **Required**: `.specsmd/aidlc/templates/standards/catalog.yaml` - project type definitions
+- **Required**: `.specsmd/aidlc-magento/memory-bank.yaml` - artifact schema
+- **Required**: `.specsmd/aidlc-magento/templates/standards/catalog.yaml` - project type definitions
 
 ---
 
@@ -57,39 +57,24 @@ Review all stories to understand:
 
 ### 2. Determine Bolt Type
 
-**Read bolt type from unit-brief.md or use default based on unit type.**
+**Derived from the `story_type` values of stories assigned to each bolt — not from unit_type.**
 
-1. **Check unit-brief.md frontmatter** for `default_bolt_type`:
+For each bolt, scan the `story_type` fields of its assigned stories:
 
-   ```yaml
-   ---
-   unit: 001-expense-tracker-ui
-   unit_type: frontend
-   default_bolt_type: simple-construction-bolt
-   ---
-   ```
+- If **any** story has type `model`, `module`, `feature`, `catalog`, or `orders` → **`ddd-construction-bolt`**
+- If **all** stories have type `api`, `admin-ui`, `cron`, `frontend-hyva`, `frontend-luma`, or `configuration` → **`simple-construction-bolt`**
 
-2. **If not specified**, use defaults based on unit type:
+**Fallback** (if story_type is missing): check unit-brief.md frontmatter for `default_bolt_type`. If absent, use `unit_type` advisory defaults:
 
-   | unit_type | bolt_type |
-   |---|---|
-   | `module` | `ddd-construction-bolt` |
-   | `feature` | `ddd-construction-bolt` |
-   | `model` | `ddd-construction-bolt` |
-   | `api` | `simple-construction-bolt` |
-   | `admin-ui` | `simple-construction-bolt` |
-   | `cron` | `simple-construction-bolt` |
-   | `frontend-hyva` | `simple-construction-bolt` |
-   | `frontend-luma` | `simple-construction-bolt` |
-   | `catalog` | `ddd-construction-bolt` |
-   | `orders` | `ddd-construction-bolt` |
-   | `configuration` | `simple-construction-bolt` |
-   | `frontend` (legacy) | `simple-construction-bolt` |
-   | `cli` (legacy) | `simple-construction-bolt` |
-   | `backend` or unspecified (legacy) | `ddd-construction-bolt` |
+| unit_type | bolt_type |
+|---|---|
+| `module`, `feature`, `model`, `catalog`, `orders` | `ddd-construction-bolt` |
+| `api`, `admin-ui`, `cron`, `frontend-hyva`, `frontend-luma`, `configuration` | `simple-construction-bolt` |
+| `frontend` (legacy), `cli` (legacy) | `simple-construction-bolt` |
+| `backend` or unspecified (legacy) | `ddd-construction-bolt` |
 
-3. **Bolt type templates** are located at:
-   `.specsmd/aidlc/templates/construction/bolt-types/{bolt-type}.md`
+**Bolt type templates** are located at:
+`.specsmd/aidlc-magento/templates/construction/bolt-types/{bolt-type}.md`
 
 **Available bolt types**:
 
@@ -122,6 +107,82 @@ For each story, evaluate these factors:
 - **Bolt 1**: Setup & Core Entities (foundational stories)
 - **Bolt 2**: Primary Operations (main CRUD/business logic)
 - **Bolt 3**: Integration & Edge Cases (advanced stories)
+
+### 4b. Build Story Execution Graph (Magento)
+
+**CRITICAL**: For each bolt, compute the `stories_execution` graph. This is used by `bolt-start` in Construction to route each story to the correct specialist agent and determine parallelism.
+
+**Input**: All story files for this bolt, each with `story_type` and `depends_on` fields.
+
+**Process**:
+
+1. **Collect story metadata** from each story file:
+   - `id`, `story_type`, `depends_on`
+
+2. **Resolve dependencies** for each story:
+   - Use explicit `depends_on` if non-empty
+   - Otherwise apply type-implied defaults (within the same bolt):
+     | story_type | Implied dependencies |
+     |---|---|
+     | `model`, `configuration` | none |
+     | `module` | all `model` stories in bolt |
+     | `feature` | all `module` stories in bolt |
+     | `api` | all `module` stories in bolt |
+     | `admin-ui` | all `module` stories in bolt |
+     | `cron` | all `module` stories in bolt |
+     | `catalog` | all `model` stories in bolt |
+     | `orders` | all `model` + `catalog` stories in bolt |
+     | `frontend-hyva` | all `api` stories in bolt |
+     | `frontend-luma` | all `api` stories in bolt |
+
+3. **Assign implementation agent** per story based on `story_type`:
+   | story_type | agent |
+   |---|---|
+   | `model` | `magento-model-developer` |
+   | `module` | `magento-module-developer` |
+   | `feature` | `magento-feature-developer` |
+   | `api` | `magento-api-developer` |
+   | `admin-ui` | `magento-ui-component-developer` |
+   | `cron` | `magento-cronjob-developer` |
+   | `frontend-hyva` | `magento-theme-developer` |
+   | `frontend-luma` | `magento-theme-developer` |
+   | `catalog` | `magento-module-developer` (+ `magento-catalog-analyst` for domain context) |
+   | `orders` | `magento-module-developer` (+ `magento-order-analyst` for domain context) |
+   | `configuration` | `magento-module-developer` (+ `magento-configuration-analyst` for domain context) |
+
+4. **Topological sort** → group stories with no unresolved dependencies into the same parallel group:
+   - Stories whose dependencies are all in earlier groups execute together in the same group
+   - Stories with no dependencies are in **group 1**
+   - Each subsequent group runs after all stories in the previous group complete
+
+5. **Write `stories_execution`** to the bolt.md frontmatter (see bolt-template.md for format).
+
+**Example**: A bolt with 4 stories of types `model`, `module`, `module`, `api`:
+
+```yaml
+stories_execution:
+  - group: 1
+    parallel: true
+    stories:
+      - id: 001-product-model
+        story_type: model
+        agent: magento-model-developer
+  - group: 2
+    parallel: true
+    stories:
+      - id: 002-product-repository
+        story_type: module
+        agent: magento-module-developer
+      - id: 003-product-service
+        story_type: module
+        agent: magento-module-developer
+  - group: 3
+    parallel: false
+    stories:
+      - id: 004-product-api
+        story_type: api
+        agent: magento-api-developer
+```
 
 ### 5. Analyze Dependencies
 
@@ -201,7 +262,7 @@ Establish execution order based on dependencies:
 **⚠️ YOU MUST CREATE INDIVIDUAL BOLT DIRECTORIES WITH bolt.md FILES**
 **⚠️ DO NOT CREATE A SUMMARY DOCUMENT CALLED "bolt-plan.md"**
 
-1. **Read Path**: Check `schema.bolts` from `.specsmd/aidlc/memory-bank.yaml`
+1. **Read Path**: Check `schema.bolts` from `.specsmd/aidlc-magento/memory-bank.yaml`
    *(Default: `memory-bank/bolts/{bolt-id}/`)*
 
 2. **Determine Bolt ID**:
@@ -216,7 +277,7 @@ Establish execution order based on dependencies:
    For EACH bolt in the plan:
    - Create directory: `memory-bank/bolts/{BBB}-{unit-name}/`
    - Create file inside: `memory-bank/bolts/{BBB}-{unit-name}/bolt.md`
-   - Use template: `.specsmd/aidlc/templates/construction/bolt-template.md`
+   - Use template: `.specsmd/aidlc-magento/templates/construction/bolt-template.md`
 
    **Naming Convention** (from `memory-bank.yaml`):
    - Format: `{BBB}-{unit-name}/` where BBB is a **GLOBAL** 3-digit sequence
@@ -315,6 +376,7 @@ Check the plan against:
 - [ ] `requires_bolts` - Dependency array present (can be empty `[]`)
 - [ ] `enables_bolts` - Enables array present (can be empty `[]`)
 - [ ] `complexity` - Complexity block with all 4 fields
+- [ ] `stories_execution` - Execution graph with groups, parallel flag, story_type, and agent per story
 
 **Content Validation**:
 

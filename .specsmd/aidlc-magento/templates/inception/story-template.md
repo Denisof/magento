@@ -11,13 +11,19 @@ Use this template when creating individual story files during story creation.
 id: {SSS}-{title-slug}
 unit: {UUU}-{unit-name}
 intent: {NNN}-{intent-name}
+story_type: model|module|feature|api|admin-ui|cron|frontend-hyva|frontend-luma|catalog|orders|configuration
 status: draft
 priority: must|should|could
 created: {YYYY-MM-DDTHH:MM:SSZ}
 assigned_bolt: null
 implemented: false
+depends_on: []   # explicit story IDs this story requires before it can be implemented
 ---
 ```
+
+**`story_type`** (required): drives agent routing in Construction. Assigned during story creation based on what the story implements — not what the unit does overall. One unit can have stories of different types.
+
+**`depends_on`**: explicit functional dependencies on other story IDs. Used by bolt-plan to build the execution graph. Type-implied defaults apply if empty.
 
 ---
 
@@ -94,11 +100,13 @@ implemented: false
 id: 001-user-signup
 unit: 001-auth-service
 intent: 001-user-authentication
+story_type: module
 status: ready
 priority: must
 created: 2024-12-05T10:00:00Z
 assigned_bolt: 001-auth-service
 implemented: false
+depends_on: []
 ---
 ```
 

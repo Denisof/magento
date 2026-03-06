@@ -52,6 +52,24 @@ complexity:
   avg_uncertainty: 1       # 1=Low, 2=Medium, 3=High
   max_dependencies: 2      # Highest dependency score among stories
   testing_scope: 2         # 1=Unit, 2=Integration, 3=E2E
+
+# Story Execution Graph (computed by bolt-plan from story_type + depends_on)
+# Drives agent routing and parallelism in Construction (bolt-start.md)
+stories_execution:
+  - group: 1
+    parallel: true
+    stories:
+      - id: {story-id}
+        story_type: model|module|feature|api|admin-ui|cron|frontend-hyva|frontend-luma|catalog|orders|configuration
+        agent: {magento-agent-name}
+        domain_context: null   # Set to analyst agent name for catalog/orders/configuration stories
+  - group: 2
+    parallel: true
+    stories:
+      - id: {story-id}
+        story_type: {type}
+        agent: {magento-agent-name}
+        domain_context: null
 ---
 ```
 
@@ -73,6 +91,7 @@ Before creating a bolt, verify ALL required fields are present:
 | `requires_bolts` | **YES** | Array of bolt IDs this depends on (can be empty `[]`) |
 | `enables_bolts` | **YES** | Array of bolt IDs waiting on this (can be empty `[]`) |
 | `complexity` | **YES** | Complexity assessment block |
+| `stories_execution` | **YES** | Ordered execution groups with story_type and agent per story |
 
 **If any required field is missing, the bolt is INVALID.**
 

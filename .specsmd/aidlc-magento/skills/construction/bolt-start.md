@@ -75,21 +75,34 @@ Load `{intent}/units/{unit}/unit-brief.md` which contains:
 
 This context is essential for understanding what you're building.
 
-### 3b. Magento Agent Delegation (Magento)
+### 3b. Magento Story-Level Agent Delegation (Magento)
 
-After loading unit context, determine which Magento agent to delegate this bolt's stage work to.
+After loading unit context, route work to specialist agents using the `stories_execution` graph from bolt.md.
 
-1. **Read `unit_type`** from unit-brief.md frontmatter
-2. **Read bolt type** from bolt.md (`ddd-construction-bolt` or `simple-construction-bolt`)
-3. **Load the bolt type's Agent Routing section** from the bolt type definition file — it defines `delegate_by_unit_type` per stage
-4. **For domain types** (`catalog`, `orders`, `configuration`): spawn the domain analyst first as a read-only subagent to gather existing codebase context, then pass that context to the implementation agent
-5. **Spawn the implementation agent** as a subagent with:
-   - All items listed in `context_pass` for the current stage
-   - Domain context output (if applicable)
-6. **Receive output** from the agent and write artifacts to the bolt folder
-7. **For test stages**: spawn reviewers listed in `always_delegate_to` + `additional_by_unit_type` in parallel
+1. **Read `stories_execution`** from bolt.md frontmatter — this is the pre-computed execution graph built during bolt-planning (see bolt-plan.md Step 4b)
 
-**If `unit_type` is missing from unit-brief.md**: warn the user and ask them to add it before proceeding. Do not guess the type.
+2. **Load the bolt type's Agent Routing section** from the bolt type definition file to get `context_pass` lists and test-stage reviewers
+
+3. **For implementation stages** (Stage 4 in ddd-construction-bolt, Stage 2 in simple-construction-bolt):
+
+   ```text
+   For each group in stories_execution (in ascending group order):
+     a. If story.domain_context != null:
+        → Spawn domain_context agent as read-only subagent first
+        → Pass its output as additional context to the implementation agent
+     b. Spawn stories[*].agent for each story in the group
+        → If group.parallel == true: spawn all agents in parallel
+        → If group.parallel == false: spawn agents sequentially
+     c. Pass context_pass items (from bolt type definition) to each agent
+     d. Receive artifacts from agents and write to bolt folder
+   ```
+
+4. **For test stages** (Stage 5 in ddd-construction-bolt, Stage 3 in simple-construction-bolt):
+   - Spawn `always_delegate_to` agents in parallel
+   - Additionally spawn `additional_by_story_type` agents for each story_type present in this bolt
+   - Pass `context_pass` items to all reviewers
+
+5. **If `stories_execution` is missing from bolt.md**: warn the user — this means bolt-planning was done before the story_type refactor. Ask them to re-run bolt-plan for this bolt, or manually add `stories_execution`. Do not guess agent routing.
 
 ---
 

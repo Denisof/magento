@@ -352,6 +352,8 @@ The Construction Agent is **bolt-type agnostic** - it reads stages from this fil
 
 Read by `bolt-start.md` to determine which Magento agent handles each stage.
 
+Agent routing in Stage 2 (Implement) uses **story-level routing** via the `stories_execution` field in bolt.md — not unit-level routing. Each story is routed to its designated agent based on `story_type`, enabling parallel execution within groups.
+
 ### Stage 1: Plan
 ```yaml
 delegate_to: none
@@ -360,15 +362,13 @@ reason: Planning only — scope and acceptance criteria, no implementation deleg
 
 ### Stage 2: Implement
 ```yaml
-delegate_by_unit_type:
-  api:           magento-api-developer
-  admin-ui:      magento-ui-component-developer
-  cron:          magento-cronjob-developer
-  frontend-hyva: magento-theme-developer
-  frontend-luma: magento-theme-developer
-  configuration: magento-module-developer
-domain_context:
-  configuration: magento-configuration-analyst
+routing: stories_execution              # Read groups from bolt.md frontmatter
+execution:
+  for each group in stories_execution (in order):
+    spawn stories[*].agent for each story in the group
+    if group.parallel == true: run all agents in parallel
+    if group.parallel == false: run agents sequentially
+    if story.domain_context != null: spawn domain_context agent first (read-only), pass output to implementation agent
 context_pass: [unit-brief.md, implementation-plan.md, coding-standards.md, magento-module-structure.md, tech-stack.md]
 ```
 
@@ -376,9 +376,11 @@ context_pass: [unit-brief.md, implementation-plan.md, coding-standards.md, magen
 ```yaml
 always_delegate_to: [magento-code-reviewer]
 parallel: true
-additional_by_unit_type:
+additional_by_story_type:
   api:           magento-security-analyst
   cron:          magento-performance-analyst
   configuration: magento-security-analyst
+  catalog:       magento-index-analyst
+  orders:        magento-index-analyst
 context_pass: [unit-brief.md, implementation-plan.md, implementation-walkthrough.md, source code from Stage 2]
 ```

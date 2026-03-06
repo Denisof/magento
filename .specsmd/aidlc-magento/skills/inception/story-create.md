@@ -99,6 +99,50 @@ So that {benefit}
 - {other stories this depends on}
 ```
 
+### 2b. Assign story_type to Each Story
+
+**CRITICAL**: After drafting each story, assign its `story_type` before writing the file. This drives agent routing in Construction and enables the execution graph to be built at bolt-planning time.
+
+**Story Type Selection Guide**:
+
+| story_type | What the story implements |
+|---|---|
+| `model` | Data entity, DB schema, Eloquent/EAV model, migrations |
+| `module` | Core Magento module: service class, repository, plugin, observer, event |
+| `feature` | Business feature spanning multiple layers (use case + orchestration) |
+| `api` | REST or GraphQL endpoint, API resource, response formatter |
+| `admin-ui` | Admin grid, form, UI component, ACL resource |
+| `cron` | Scheduled job, cron group, cron expression |
+| `frontend-hyva` | Hyva page/block, Alpine.js component, Tailwind template |
+| `frontend-luma` | Luma/Knockout.js template, RequireJS widget, LESS styles |
+| `catalog` | Product, category, attribute, pricing, inventory domain logic |
+| `orders` | Order, quote, shipment, invoice, refund domain logic |
+| `configuration` | System config section, store config, deploy config setting |
+
+**Assignment rules**:
+
+1. One story = one `story_type`. If a story spans multiple types, split it into smaller stories.
+2. Choose based on **what the story implements**, not what the unit does overall.
+3. Set in story frontmatter: `story_type: {selected-type}`
+
+**Type-implied dependencies** (applied automatically in bolt-plan if `depends_on: []`):
+
+| story_type | Implicitly depends on (within same bolt) |
+|---|---|
+| `model` | none |
+| `configuration` | none |
+| `module` | `model` stories (if any in bolt) |
+| `feature` | `module` stories (if any in bolt) |
+| `api` | `module` stories (if any in bolt) |
+| `admin-ui` | `module` stories (if any in bolt) |
+| `cron` | `module` stories (if any in bolt) |
+| `catalog` | `model` stories (if any in bolt) |
+| `orders` | `model` + `catalog` stories (if any in bolt) |
+| `frontend-hyva` | `api` stories (if any in bolt) |
+| `frontend-luma` | `api` stories (if any in bolt) |
+
+Use `depends_on: [story-id-1, story-id-2]` to declare explicit cross-story dependencies that override or supplement the type-implied defaults.
+
 ### 3. Apply INVEST Criteria
 
 Validate each story against:
@@ -136,7 +180,7 @@ Organize stories for bolt planning:
 
    **DO NOT** create a single `stories.md` file with all stories
 
-   Use template: `.specsmd/aidlc/templates/inception/story-template.md`
+   Use template: `.specsmd/aidlc-magento/templates/inception/story-template.md`
 
    **Example for intent `001-user-authentication`, unit `auth-service` with 6 stories:**
 
