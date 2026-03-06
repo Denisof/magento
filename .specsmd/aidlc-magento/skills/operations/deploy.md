@@ -35,7 +35,7 @@ Deploy built artifacts to a target environment with progressive validation and r
 
 - **Required**: `--unit` - The unit to deploy
 - **Required**: `--env` - Target environment (`dev`, `staging`, `prod`)
-- **Required**: `.specsmd/aidlc/memory-bank.yaml` - artifact schema
+- **Required**: `.specsmd/aidlc-magento/memory-bank.yaml` - artifact schema
 - **Optional**: `--version` - Specific version (default: latest build)
 
 ---

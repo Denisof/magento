@@ -18,7 +18,7 @@ Display all intents in the memory bank with their current status and suggest nex
 
 ## Input
 
-- **Required**: `.specsmd/aidlc/memory-bank.yaml` - artifact schema
+- **Required**: `.specsmd/aidlc-magento/memory-bank.yaml` - artifact schema
 - **Required**: Intents at path defined by `schema.intents`
 
 ---
@@ -27,7 +27,7 @@ Display all intents in the memory bank with their current status and suggest nex
 
 ### 1. Load Schema
 
-Read `.specsmd/aidlc/memory-bank.yaml` to get the `intents` path.
+Read `.specsmd/aidlc-magento/memory-bank.yaml` to get the `intents` path.
 
 ### 2. Scan Intents
 

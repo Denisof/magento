@@ -10,9 +10,9 @@
  * - Timestamp format (ISO 8601 without milliseconds)
  *
  * Usage:
- *   node .specsmd/aidlc/scripts/artifact-validator.cjs
- *   node .specsmd/aidlc/scripts/artifact-validator.cjs --json
- *   node .specsmd/aidlc/scripts/artifact-validator.cjs --fix
+ *   node .specsmd/aidlc-magento/scripts/artifact-validator.cjs
+ *   node .specsmd/aidlc-magento/scripts/artifact-validator.cjs --json
+ *   node .specsmd/aidlc-magento/scripts/artifact-validator.cjs --fix
  *
  * Cross-platform: Works on Linux, macOS, Windows via Node.js
  */

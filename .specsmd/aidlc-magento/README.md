@@ -139,7 +139,7 @@ Agents execute these skills internally. You generally don't run these directly a
 
 ## Memory Bank Structure
 
-> **Note**: The structure below is an **example**. The authoritative source of truth for the memory bank schema is `.specsmd/aidlc/memory-bank.yaml`. Agents read that file to determine where to place artifacts.
+> **Note**: The structure below is an **example**. The authoritative source of truth for the memory bank schema is `.specsmd/aidlc-magento/memory-bank.yaml`. Agents read that file to determine where to place artifacts.
 
 All artifacts are stored in the `memory-bank/` directory:
 
@@ -348,7 +348,7 @@ Three specialized agents guide you through AI-DLC:
 
 - **Official AI-DLC Documentation**: See `/resource/aidlc-pdf-dump.txt` in the specsmd repository
 - **Methodology Notes**: See `memory-bank/research/` for methodology research
-- **Agent Details**: Read the agent files in `.specsmd/aidlc/agents/`
+- **Agent Details**: Read the agent files in `.specsmd/aidlc-magento/agents/`
 
 ## Getting Help
 
@@ -360,10 +360,10 @@ If you get stuck:
 
 You can customize this flow by editing:
 
-- `.specsmd/aidlc/memory-bank.yaml` - Memory bank structure
+- `.specsmd/aidlc-magento/memory-bank.yaml` - Memory bank structure
 - `agents/*-agent.md` - Agent directives and behaviors
 - `commands/*.md` - Slash command definitions
-- `.specsmd/aidlc/templates/` - Templates used by agents
+- `.specsmd/aidlc-magento/templates/` - Templates used by agents
 
 ---
 

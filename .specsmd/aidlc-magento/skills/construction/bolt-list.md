@@ -18,7 +18,7 @@ Display all bolt instances with their status, optionally filtered by unit or int
 
 ## Input
 
-- **Required**: `.specsmd/aidlc/memory-bank.yaml` - artifact schema
+- **Required**: `.specsmd/aidlc-magento/memory-bank.yaml` - artifact schema
 - **Optional**: `--unit` - filter by unit name
 - **Optional**: `--intent` - filter by intent name
 
@@ -28,7 +28,7 @@ Display all bolt instances with their status, optionally filtered by unit or int
 
 ### 1. Load Schema
 
-Read `.specsmd/aidlc/memory-bank.yaml` to get the `bolts` path.
+Read `.specsmd/aidlc-magento/memory-bank.yaml` to get the `bolts` path.
 *(Default: `memory-bank/bolts/`)*
 
 ### 2. Scan Bolt Files

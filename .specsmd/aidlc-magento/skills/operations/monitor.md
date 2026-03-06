@@ -33,7 +33,7 @@ Configure observability (metrics, logging, alerting) for the unit and document o
 ## Input
 
 - **Required**: `--unit` - The unit to monitor
-- **Required**: `.specsmd/aidlc/memory-bank.yaml` - artifact schema
+- **Required**: `.specsmd/aidlc-magento/memory-bank.yaml` - artifact schema
 - **Optional**: `--env` - Specific environment (default: all)
 
 ---

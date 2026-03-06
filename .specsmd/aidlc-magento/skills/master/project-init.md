@@ -18,7 +18,7 @@ Initialize a new project by facilitating the creation of project standards throu
 
 ## Input
 
-- **Required**: `.specsmd/aidlc/templates/standards/catalog.yaml` - defines available standards
+- **Required**: `.specsmd/aidlc-magento/templates/standards/catalog.yaml` - defines available standards
 - **Optional**: Project type hint from user (e.g., "full-stack web app", "backend API")
 - **Optional**: Existing standards files to review/update
 
@@ -28,7 +28,7 @@ Initialize a new project by facilitating the creation of project standards throu
 
 ### 1. Load Standards Catalog
 
-Read `.specsmd/aidlc/templates/standards/catalog.yaml` to understand:
+Read `.specsmd/aidlc-magento/templates/standards/catalog.yaml` to understand:
 
 - Available standards and their importance
 - Decisions within each standard
@@ -248,7 +248,7 @@ At project init completion:
 ### Missing Catalog
 
 If `catalog.yaml` is not found:
-> "I can't find the standards catalog. Please ensure `.specsmd/aidlc/templates/standards/catalog.yaml` exists."
+> "I can't find the standards catalog. Please ensure `.specsmd/aidlc-magento/templates/standards/catalog.yaml` exists."
 
 ### Missing Guide
 

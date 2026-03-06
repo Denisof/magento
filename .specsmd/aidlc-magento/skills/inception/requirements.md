@@ -34,10 +34,10 @@ Elicit, analyze, and document functional and non-functional requirements through
 ## Input
 
 - **Required**: Intent name or path
-- **Required**: `.specsmd/aidlc/memory-bank.yaml` - artifact schema
+- **Required**: `.specsmd/aidlc-magento/memory-bank.yaml` - artifact schema
 - **Optional**: Existing `requirements.md` to update
 
-**Note**: Agents load project standards automatically (see `.specsmd/aidlc/context-config.yaml`). Do not duplicate them in requirements.
+**Note**: Agents load project standards automatically (see `.specsmd/aidlc-magento/context-config.yaml`). Do not duplicate them in requirements.
 
 ---
 
@@ -104,10 +104,10 @@ After user answers, generate functional and non-functional requirements.
 
 ### Step 3: Document Requirements
 
-1. **Read Path**: Check `schema.requirements` from `.specsmd/aidlc/memory-bank.yaml`
+1. **Read Path**: Check `schema.requirements` from `.specsmd/aidlc-magento/memory-bank.yaml`
    *(Default: `memory-bank/intents/{intent-name}/requirements.md`)*
 
-2. **Use Template**: `.specsmd/aidlc/templates/inception/requirements-template.md`
+2. **Use Template**: `.specsmd/aidlc-magento/templates/inception/requirements-template.md`
 
 3. **Structure**:
 

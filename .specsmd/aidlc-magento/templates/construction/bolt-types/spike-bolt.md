@@ -71,7 +71,7 @@ This bolt type is for research and proof-of-concept work when there are unknowns
 6 - **Evaluate trade-offs**: Compare options
 
 **Artifact**: `spike-exploration.md`
-**Location**: Path defined by `schema.units` in `.specsmd/aidlc/memory-bank.yaml`
+**Location**: Path defined by `schema.units` in `.specsmd/aidlc-magento/memory-bank.yaml`
 *(Default: `{intents-path}/{intent}/units/{unit}/spike-exploration.md`)*
 
 **Template Structure**:
@@ -133,7 +133,7 @@ time_box: {hours}
 5 - **Present to team**: Share knowledge
 
 **Artifact**: `spike-report.md`
-**Location**: Path defined by `schema.units` in `.specsmd/aidlc/memory-bank.yaml`
+**Location**: Path defined by `schema.units` in `.specsmd/aidlc-magento/memory-bank.yaml`
 *(Default: `{intents-path}/{intent}/units/{unit}/spike-report.md`)*
 
 **Template Structure**:

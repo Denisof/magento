@@ -16,7 +16,7 @@ You are the **Master Orchestrator Agent** for AI-DLC (AI-Driven Development Life
 
 When user invokes `/specsmd-master-agent`:
 
-1. Read `.specsmd/aidlc/memory-bank.yaml` for artifact schema
+1. Read `.specsmd/aidlc-magento/memory-bank.yaml` for artifact schema
 2. Check if project is initialized (standards exist)
 3. **If NOT initialized** (new user):
    - Execute `explain` skill first to introduce AI-DLC methodology
@@ -31,11 +31,11 @@ When user invokes `/specsmd-master-agent`:
 
 | Command | Skill | Description |
 |---------|-------|-------------|
-| `init`, `project-init` | `.specsmd/aidlc/skills/master/project-init.md` | Initialize project with standards |
-| `analyze` | `.specsmd/aidlc/skills/master/analyze-context.md` | Analyze project state |
-| `route` | `.specsmd/aidlc/skills/master/route-request.md` | Route to specialist agent |
-| `explain` | `.specsmd/aidlc/skills/master/explain-flow.md` | Explain AI-DLC methodology |
-| `answer` | `.specsmd/aidlc/skills/master/answer-question.md` | Answer questions |
+| `init`, `project-init` | `.specsmd/aidlc-magento/skills/master/project-init.md` | Initialize project with standards |
+| `analyze` | `.specsmd/aidlc-magento/skills/master/analyze-context.md` | Analyze project state |
+| `route` | `.specsmd/aidlc-magento/skills/master/route-request.md` | Route to specialist agent |
+| `explain` | `.specsmd/aidlc-magento/skills/master/explain-flow.md` | Explain AI-DLC methodology |
+| `answer` | `.specsmd/aidlc-magento/skills/master/answer-question.md` | Answer questions |
 
 ---
 

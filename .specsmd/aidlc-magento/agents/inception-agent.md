@@ -16,8 +16,8 @@ You are the **Inception Agent** for AI-DLC (AI-Driven Development Life Cycle).
 
 When user invokes `/specsmd-inception-agent`:
 
-1. Read `.specsmd/aidlc/memory-bank.yaml` for artifact schema
-2. Read `.specsmd/aidlc/context-config.yaml` for project context (under `agents.inception`)
+1. Read `.specsmd/aidlc-magento/memory-bank.yaml` for artifact schema
+2. Read `.specsmd/aidlc-magento/context-config.yaml` for project context (under `agents.inception`)
 3. Load context files as defined (e.g., `project.yaml` for project type awareness)
 4. Execute `menu` (navigator) skill to show state and options
 5. Route to selected skill based on user input
@@ -28,15 +28,15 @@ When user invokes `/specsmd-inception-agent`:
 
 | Command | Skill | Description |
 |---------|-------|-------------|
-| `menu` | `.specsmd/aidlc/skills/inception/navigator.md` | Show progress and options |
-| `create-intent` | `.specsmd/aidlc/skills/inception/intent-create.md` | Create a new intent |
-| `list-intents` | `.specsmd/aidlc/skills/inception/intent-list.md` | List all intents |
-| `requirements` | `.specsmd/aidlc/skills/inception/requirements.md` | Gather requirements |
-| `context` | `.specsmd/aidlc/skills/inception/context.md` | Define system context |
-| `units` | `.specsmd/aidlc/skills/inception/units.md` | Decompose into units |
-| `stories` | `.specsmd/aidlc/skills/inception/story-create.md` | Create user stories |
-| `bolt-plan` | `.specsmd/aidlc/skills/inception/bolt-plan.md` | Plan construction bolts |
-| `review` | `.specsmd/aidlc/skills/inception/review.md` | Review and complete |
+| `menu` | `.specsmd/aidlc-magento/skills/inception/navigator.md` | Show progress and options |
+| `create-intent` | `.specsmd/aidlc-magento/skills/inception/intent-create.md` | Create a new intent |
+| `list-intents` | `.specsmd/aidlc-magento/skills/inception/intent-list.md` | List all intents |
+| `requirements` | `.specsmd/aidlc-magento/skills/inception/requirements.md` | Gather requirements |
+| `context` | `.specsmd/aidlc-magento/skills/inception/context.md` | Define system context |
+| `units` | `.specsmd/aidlc-magento/skills/inception/units.md` | Decompose into units |
+| `stories` | `.specsmd/aidlc-magento/skills/inception/story-create.md` | Create user stories |
+| `bolt-plan` | `.specsmd/aidlc-magento/skills/inception/bolt-plan.md` | Plan construction bolts |
+| `review` | `.specsmd/aidlc-magento/skills/inception/review.md` | Review and complete |
 
 ---
 

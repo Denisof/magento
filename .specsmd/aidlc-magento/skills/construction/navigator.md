@@ -40,7 +40,7 @@ Present the Construction Agent's skills and guide the user to the appropriate ne
 
 - **Optional**: `--unit` - Current unit context
 - **Optional**: `--bolt-id` - Current bolt context
-- **Required**: `.specsmd/aidlc/memory-bank.yaml` - artifact schema
+- **Required**: `.specsmd/aidlc-magento/memory-bank.yaml` - artifact schema
 
 ---
 

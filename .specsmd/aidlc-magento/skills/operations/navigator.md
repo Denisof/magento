@@ -47,7 +47,7 @@ Present the Operations Agent's skills and guide the user through the deployment 
 ## Input
 
 - **Required**: `--unit` - The unit to operate on
-- **Required**: `.specsmd/aidlc/memory-bank.yaml` - artifact schema
+- **Required**: `.specsmd/aidlc-magento/memory-bank.yaml` - artifact schema
 
 ---
 

@@ -20,7 +20,7 @@ Execute a bolt instance through its defined stages, producing artifacts with hum
 ## Input
 
 - **Required**: `--bolt-id` - The bolt instance ID
-- **Required**: `.specsmd/aidlc/memory-bank.yaml` - artifact schema
+- **Required**: `.specsmd/aidlc-magento/memory-bank.yaml` - artifact schema
 - **Optional**: `--stage` - Specific stage to execute (for resuming)
 
 ---
@@ -225,7 +225,7 @@ If the bolt type specifies automatic validation criteria, follow those rules.
 ┌─────────────────────────────────────────────────────────────┐
 │  FINAL STAGE DETECTED                                       │
 │  → Re-read Step 10 NOW                                     │
-│  → You MUST run: node .specsmd/aidlc/scripts/bolt-complete.cjs │
+│  → You MUST run: node .specsmd/aidlc-magento/scripts/bolt-complete.cjs │
 │  → Do NOT manually edit story files                        │
 └─────────────────────────────────────────────────────────────┘
 ```
@@ -276,7 +276,7 @@ Do NOT manually edit story files - the script handles everything.
 **Run this command:**
 
 ```bash
-node .specsmd/aidlc/scripts/bolt-complete.cjs {bolt-id}
+node .specsmd/aidlc-magento/scripts/bolt-complete.cjs {bolt-id}
 ```
 
 **What this command does (deterministically):**
@@ -351,7 +351,7 @@ After running the command, verify the changes were applied correctly:
 ### On First Bolt Start
 
 If construction log doesn't exist, create it using template:
-`.specsmd/aidlc/templates/construction/construction-log-template.md`
+`.specsmd/aidlc-magento/templates/construction/construction-log-template.md`
 
 ### On Bolt Start
 

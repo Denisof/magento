@@ -7,8 +7,8 @@
  * Status must cascade correctly: Bolt complete → Stories complete → Unit complete → Intent complete
  *
  * Usage:
- *   node .specsmd/aidlc/scripts/status-integrity.cjs
- *   node .specsmd/aidlc/scripts/status-integrity.cjs --fix
+ *   node .specsmd/aidlc-magento/scripts/status-integrity.cjs
+ *   node .specsmd/aidlc-magento/scripts/status-integrity.cjs --fix
  *
  * Cross-platform: Works on Linux, macOS, Windows via Node.js
  */
@@ -584,8 +584,8 @@ Options:
   --help, -h   Show this help message
 
 Examples:
-  node .specsmd/aidlc/scripts/status-integrity.cjs
-  node .specsmd/aidlc/scripts/status-integrity.cjs --fix
+  node .specsmd/aidlc-magento/scripts/status-integrity.cjs
+  node .specsmd/aidlc-magento/scripts/status-integrity.cjs --fix
 `);
     process.exit(0);
 }

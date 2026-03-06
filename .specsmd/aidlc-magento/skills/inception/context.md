@@ -39,7 +39,7 @@ Identify system boundaries, actors, and external dependencies to establish the "
 
 - **Required**: Intent name
 - **Required**: `requirements.md` for the intent
-- **Required**: `.specsmd/aidlc/memory-bank.yaml` - artifact schema
+- **Required**: `.specsmd/aidlc-magento/memory-bank.yaml` - artifact schema
 
 ---
 
@@ -100,10 +100,10 @@ C4Context
 
 ### 5. Document Context
 
-1. **Read Path**: Check `schema.system_context` from `.specsmd/aidlc/memory-bank.yaml`
+1. **Read Path**: Check `schema.system_context` from `.specsmd/aidlc-magento/memory-bank.yaml`
    *(Default: `memory-bank/intents/{intent-name}/system-context.md`)*
 
-2. **Use Template**: `.specsmd/aidlc/templates/inception/system-context-template.md`
+2. **Use Template**: `.specsmd/aidlc-magento/templates/inception/system-context-template.md`
 
 3. **Structure**:
 

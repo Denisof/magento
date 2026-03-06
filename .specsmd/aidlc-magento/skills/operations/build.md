@@ -33,7 +33,7 @@ Create deployable packages (containers, functions, bundles) for a Unit and docum
 ## Input
 
 - **Required**: `--unit` - The unit to build
-- **Required**: `.specsmd/aidlc/memory-bank.yaml` - artifact schema
+- **Required**: `.specsmd/aidlc-magento/memory-bank.yaml` - artifact schema
 - **Optional**: `--version` - Explicit version tag (default: auto-generate)
 
 ---

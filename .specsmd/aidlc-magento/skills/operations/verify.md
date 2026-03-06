@@ -21,7 +21,7 @@ Confirm that a deployment is healthy, functional, and meeting acceptance criteri
 ## Input
 
 - **Required**: `--unit` - The unit to verify
-- **Required**: `.specsmd/aidlc/memory-bank.yaml` - artifact schema
+- **Required**: `.specsmd/aidlc-magento/memory-bank.yaml` - artifact schema
 - **Optional**: `--env` - Target environment (default: last deployed)
 - **Optional**: `--version` - Specific version (default: currently deployed)
 

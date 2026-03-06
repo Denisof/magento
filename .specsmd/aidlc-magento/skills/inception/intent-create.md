@@ -33,7 +33,7 @@ Guide the user to define a high-level feature (Intent) and initialize its struct
 ## Input
 
 - **Required**: User's feature idea or request
-- **Required**: `.specsmd/aidlc/memory-bank.yaml` - artifact schema
+- **Required**: `.specsmd/aidlc-magento/memory-bank.yaml` - artifact schema
 - **Optional**: `memory-bank/project.yaml` - project type for context-aware suggestions
 
 ---
@@ -151,7 +151,7 @@ Determine the intent category:
 
 Once confirmed, perform these file operations:
 
-1. **Read Schema**: Check `.specsmd/aidlc/memory-bank.yaml` for `intents` path
+1. **Read Schema**: Check `.specsmd/aidlc-magento/memory-bank.yaml` for `intents` path
    *(Default: `memory-bank/intents/{intent-name}/`)*
 
 2. **Create Directory**:
@@ -161,12 +161,12 @@ Once confirmed, perform these file operations:
    ```
 
 3. **Create `requirements.md`**:
-   - Use template: `.specsmd/aidlc/templates/inception/requirements-template.md`
+   - Use template: `.specsmd/aidlc-magento/templates/inception/requirements-template.md`
    - Populate Goal and Scope with user input
    - Set status to `draft`
 
 4. **Create `inception-log.md`**:
-   - Use template: `.specsmd/aidlc/templates/inception/inception-log-template.md`
+   - Use template: `.specsmd/aidlc-magento/templates/inception/inception-log-template.md`
    - Initialize with intent metadata and empty sections
    - Track progress, decisions, and scope changes
 

@@ -19,7 +19,7 @@ Present the Inception Agent's skills and guide the user to the appropriate next 
 ## Input
 
 - **Optional**: Current intent (from `--intent` parameter)
-- **Required**: `.specsmd/aidlc/memory-bank.yaml` - artifact schema
+- **Required**: `.specsmd/aidlc-magento/memory-bank.yaml` - artifact schema
 
 ---
 

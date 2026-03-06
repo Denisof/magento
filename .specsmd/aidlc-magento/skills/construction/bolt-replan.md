@@ -19,7 +19,7 @@ Replan bolts during Construction phase - add new bolts, split existing ones, or 
 ## Input
 
 - **Required**: `--unit` - The unit to replan bolts for
-- **Required**: `.specsmd/aidlc/memory-bank.yaml` - artifact schema
+- **Required**: `.specsmd/aidlc-magento/memory-bank.yaml` - artifact schema
 - **Optional**: `--action` - One of: `status`, `append`, `split`, `reorder`
 
 ---
@@ -92,8 +92,8 @@ Select an option (1-4):
    - Next bolt: `{next-BBB}-{unit-name}` (e.g., if highest is `015`, next is `016-auth-service`)
 
 3. **Create new bolt(s)**:
-   - Use template: `.specsmd/aidlc/templates/construction/bolt-template.md`
-   - All bolts use type `ddd-construction-bolt` (see: `.specsmd/aidlc/templates/construction/bolt-types/ddd-construction-bolt.md`)
+   - Use template: `.specsmd/aidlc-magento/templates/construction/bolt-template.md`
+   - All bolts use type `ddd-construction-bolt` (see: `.specsmd/aidlc-magento/templates/construction/bolt-types/ddd-construction-bolt.md`)
    - Set `requires_bolts` based on dependencies
    - Include complexity assessment (aggregate of included stories)
    - Update `enables_bolts` on existing bolts if needed
@@ -270,7 +270,7 @@ complexity:
 
 Note: Do NOT use comments inside YAML frontmatter. Keep it clean.
 
-See full template: `.specsmd/aidlc/templates/construction/bolt-template.md`
+See full template: `.specsmd/aidlc-magento/templates/construction/bolt-template.md`
 
 ### Validation Rules
 
@@ -297,7 +297,7 @@ See full template: `.specsmd/aidlc/templates/construction/bolt-template.md`
 ### On First Replan
 
 If construction log doesn't exist, create it using template:
-`.specsmd/aidlc/templates/construction/construction-log-template.md`
+`.specsmd/aidlc-magento/templates/construction/construction-log-template.md`
 
 Initialize with:
 

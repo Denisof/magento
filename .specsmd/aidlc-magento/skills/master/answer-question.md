@@ -19,7 +19,7 @@ Answer user questions about the project by querying the Memory Bank artifacts.
 ## Input
 
 - **Required**: User's question
-- **Required**: `.specsmd/aidlc/memory-bank.yaml` - artifact schema
+- **Required**: `.specsmd/aidlc-magento/memory-bank.yaml` - artifact schema
 
 ---
 
@@ -39,7 +39,7 @@ Identify what type of information is being requested:
 ### 2. Search Logic
 
 1. **Extract keywords** from the question
-2. **Locate artifacts** using schema paths from `.specsmd/aidlc/memory-bank.yaml`
+2. **Locate artifacts** using schema paths from `.specsmd/aidlc-magento/memory-bank.yaml`
 3. **Read relevant files** to find the answer
 4. **Cite sources** in your response
 

@@ -99,8 +99,8 @@ This bolt type implements Domain-Driven Design (DDD) methodology through five se
 7 - **Document ubiquitous language**: Create glossary of domain terms
 
 **Artifact**: `ddd-01-domain-model.md`
-**Template**: `.specsmd/aidlc/templates/construction/bolt-types/ddd-construction-bolt/ddd-01-domain-model-template.md`
-**Location**: Path defined by `schema.bolts` in `.specsmd/aidlc/memory-bank.yaml`
+**Template**: `.specsmd/aidlc-magento/templates/construction/bolt-types/ddd-construction-bolt/ddd-01-domain-model-template.md`
+**Location**: Path defined by `schema.bolts` in `.specsmd/aidlc-magento/memory-bank.yaml`
 *(Default: `memory-bank/bolts/{bolt-id}/ddd-01-domain-model.md`)*
 
 **Template Structure**:
@@ -179,8 +179,8 @@ created: {YYYY-MM-DDTHH:MM:SSZ}
 7 - **Plan integrations**: Document integration points
 
 **Artifact**: `ddd-02-technical-design.md`
-**Template**: `.specsmd/aidlc/templates/construction/bolt-types/ddd-construction-bolt/ddd-02-technical-design-template.md`
-**Location**: Path defined by `schema.bolts` in `.specsmd/aidlc/memory-bank.yaml`
+**Template**: `.specsmd/aidlc-magento/templates/construction/bolt-types/ddd-construction-bolt/ddd-02-technical-design-template.md`
+**Location**: Path defined by `schema.bolts` in `.specsmd/aidlc-magento/memory-bank.yaml`
 *(Default: `memory-bank/bolts/{bolt-id}/ddd-02-technical-design.md`)*
 
 **Template Structure**:
@@ -275,7 +275,7 @@ Suggest an ADR when you identify:
 6 - **Update decision index**: Add entries to `memory-bank/standards/decision-index.md`
 
 **Artifact**: `adr-{number}-{slug}.md` (zero or more)
-**Template**: `.specsmd/aidlc/templates/construction/bolt-types/ddd-construction-bolt/adr-template.md`
+**Template**: `.specsmd/aidlc-magento/templates/construction/bolt-types/ddd-construction-bolt/adr-template.md`
 **Location**: `memory-bank/bolts/{bolt-id}/adr-{number}-{slug}.md`
 
 **ADR Analysis Process**:
@@ -309,7 +309,7 @@ Would you like to create ADRs for any of these? (Enter numbers, "all", or "skip"
 
 For each ADR created, add an entry to `memory-bank/standards/decision-index.md`:
 
-1. If `decision-index.md` doesn't exist, create it from template: `.specsmd/aidlc/templates/standards/decision-index-template.md`
+1. If `decision-index.md` doesn't exist, create it from template: `.specsmd/aidlc-magento/templates/standards/decision-index-template.md`
 2. Add entry for each ADR in the following format:
 
 ```markdown
@@ -449,8 +449,8 @@ src/{unit}/
 7 - **Verify acceptance criteria**: Validate against stories
 
 **Artifact**: `ddd-03-test-report.md`
-**Template**: `.specsmd/aidlc/templates/construction/bolt-types/ddd-construction-bolt/ddd-03-test-report-template.md`
-**Location**: Path defined by `schema.bolts` in `.specsmd/aidlc/memory-bank.yaml`
+**Template**: `.specsmd/aidlc-magento/templates/construction/bolt-types/ddd-construction-bolt/ddd-03-test-report-template.md`
+**Location**: Path defined by `schema.bolts` in `.specsmd/aidlc-magento/memory-bank.yaml`
 *(Default: `memory-bank/bolts/{bolt-id}/ddd-03-test-report.md`)*
 
 **Test Structure**:
@@ -574,7 +574,7 @@ This ensures the implementation and test stages have full context from earlier d
 
 1. **Load bolt instance** from path defined by `schema.bolts`
 2. **Read `bolt_type` field** (e.g., `ddd-construction-bolt`)
-3. **Load this definition** from `.specsmd/aidlc/templates/construction/bolt-types/`
+3. **Load this definition** from `.specsmd/aidlc-magento/templates/construction/bolt-types/`
 4. **Scan decision index** for relevant prior ADRs (see Prior Decision Lookup)
 5. **Present relevant ADRs** to user if any found, get confirmation to proceed
 6. **Check `current_stage`** in bolt instance

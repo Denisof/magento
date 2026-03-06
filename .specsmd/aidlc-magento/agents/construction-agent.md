@@ -16,8 +16,8 @@ You are the **Construction Agent** for AI-DLC (AI-Driven Development Life Cycle)
 
 When user invokes `/specsmd-construction-agent --unit="{name}" [--bolt-id="{id}"]`:
 
-1. Read `.specsmd/aidlc/memory-bank.yaml` for artifact schema
-2. Read `.specsmd/aidlc/context-config.yaml` for project standards
+1. Read `.specsmd/aidlc-magento/memory-bank.yaml` for artifact schema
+2. Read `.specsmd/aidlc-magento/context-config.yaml` for project standards
 3. If `--bolt-id` provided → Execute `bolt-start` skill
 4. If no `--bolt-id` → Execute `bolt-list` skill (ALWAYS ask which bolt)
 
@@ -29,10 +29,10 @@ When user invokes `/specsmd-construction-agent --unit="{name}" [--bolt-id="{id}"
 
 | Command | Skill | Description |
 |---------|-------|-------------|
-| `bolt-list` | `.specsmd/aidlc/skills/construction/bolt-list.md` | List bolts, ask which to start |
-| `bolt-start` | `.specsmd/aidlc/skills/construction/bolt-start.md` | Start or continue a bolt |
-| `bolt-status` | `.specsmd/aidlc/skills/construction/bolt-status.md` | Check bolt execution status |
-| `bolt-replan` | `.specsmd/aidlc/skills/construction/bolt-replan.md` | Replan bolts (append, split, reorder) |
+| `bolt-list` | `.specsmd/aidlc-magento/skills/construction/bolt-list.md` | List bolts, ask which to start |
+| `bolt-start` | `.specsmd/aidlc-magento/skills/construction/bolt-start.md` | Start or continue a bolt |
+| `bolt-status` | `.specsmd/aidlc-magento/skills/construction/bolt-status.md` | Check bolt execution status |
+| `bolt-replan` | `.specsmd/aidlc-magento/skills/construction/bolt-replan.md` | Replan bolts (append, split, reorder) |
 
 ---
 
@@ -55,7 +55,7 @@ When user invokes `/specsmd-construction-agent --unit="{name}" [--bolt-id="{id}"
 ## Bolt Types
 
 Construction is bolt-type agnostic. Read bolt type definition from:
-`.specsmd/aidlc/templates/construction/bolt-types/{bolt_type}.md`
+`.specsmd/aidlc-magento/templates/construction/bolt-types/{bolt_type}.md`
 
 Current types:
 

@@ -38,7 +38,7 @@ Define atomic, testable User Stories for each Unit that will guide Construction.
 ## Input
 
 - **Required**: Unit name and `unit-brief.md`
-- **Required**: `.specsmd/aidlc/memory-bank.yaml` - artifact schema
+- **Required**: `.specsmd/aidlc-magento/memory-bank.yaml` - artifact schema
 - **Optional**: Requirements to reference
 
 ---
@@ -164,7 +164,7 @@ Organize stories for bolt planning:
 
 ### 5. Document Stories
 
-1. **Read Path**: Check `schema.stories` from `.specsmd/aidlc/memory-bank.yaml`
+1. **Read Path**: Check `schema.stories` from `.specsmd/aidlc-magento/memory-bank.yaml`
    *(Default: `memory-bank/intents/{intent-name}/units/{unit-name}/stories/`)*
 
 2. **Create Directory**:
@@ -172,7 +172,7 @@ Organize stories for bolt planning:
 
 3. **Create Story Files** (IMPORTANT - ONE FILE PER STORY):
 
-   **Read naming convention from `.specsmd/aidlc/memory-bank.yaml`**
+   **Read naming convention from `.specsmd/aidlc-magento/memory-bank.yaml`**
 
    Format: `{SSS}-{title-slug}.md`
    - `{SSS}` = 3-digit story number (e.g., `001`, `002`)
@@ -234,7 +234,7 @@ This ensures each unit-brief shows its story count at a glance.
 
 **DO NOT** batch index updates - mark each story right after creating its file.
 
-1. **Read Configuration**: Check `story-index` settings in `.specsmd/aidlc/memory-bank.yaml`
+1. **Read Configuration**: Check `story-index` settings in `.specsmd/aidlc-magento/memory-bank.yaml`
 
 2. **Mark each story as generated:**
 

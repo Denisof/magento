@@ -333,7 +333,7 @@ This ensures later stages have full context from earlier work.
 
 1. **Load bolt instance** from path defined by `schema.bolts`
 2. **Read `bolt_type` field** (e.g., `simple-construction-bolt`)
-3. **Load this definition** from `.specsmd/aidlc/templates/construction/bolt-types/`
+3. **Load this definition** from `.specsmd/aidlc-magento/templates/construction/bolt-types/`
 4. **Check `current_stage`** in bolt instance
 5. **Load bolt folder artifacts** if stage requires previous context
 6. **Execute stage** following activities defined here

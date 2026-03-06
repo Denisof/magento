@@ -35,7 +35,7 @@ Ensure all inception artifacts are complete, consistent, and ready for Construct
 
 - **Required**: Intent name
 - **Required**: All intent artifacts
-- **Required**: `.specsmd/aidlc/memory-bank.yaml` - artifact schema
+- **Required**: `.specsmd/aidlc-magento/memory-bank.yaml` - artifact schema
 
 ---
 
@@ -116,7 +116,7 @@ If gaps are found:
 
 When all checks pass, update `inception-log.md` (created during intent-create):
 
-- Use template: `.specsmd/aidlc/templates/inception/inception-log-template.md`
+- Use template: `.specsmd/aidlc-magento/templates/inception/inception-log-template.md`
 - Update `status` to `complete`
 - Update `completed` date
 - Fill in Summary section with final counts

@@ -40,9 +40,9 @@ Break the Intent into independently deployable Units of Work based on project ty
 - **Required**: Intent name
 - **Required**: `requirements.md` for the intent
 - **Required**: `system-context.md` for the intent
-- **Required**: `.specsmd/aidlc/memory-bank.yaml` - artifact schema
+- **Required**: `.specsmd/aidlc-magento/memory-bank.yaml` - artifact schema
 - **Required**: `memory-bank/project.yaml` - project configuration (for project_type)
-- **Required**: `.specsmd/aidlc/templates/standards/catalog.yaml` - project type definitions
+- **Required**: `.specsmd/aidlc-magento/templates/standards/catalog.yaml` - project type definitions
 
 ---
 
@@ -218,7 +218,7 @@ Present proposed decomposition with their assigned requirements:
 
 ### 7. Document Units
 
-1. **Read Path**: Check `schema.units` from `.specsmd/aidlc/memory-bank.yaml`
+1. **Read Path**: Check `schema.units` from `.specsmd/aidlc-magento/memory-bank.yaml`
    *(Default: `memory-bank/intents/{intent-name}/units.md`)*
 
 2. **Create Central List**:
@@ -228,7 +228,7 @@ Present proposed decomposition with their assigned requirements:
    For each unit: `{schema.units}/{UUU}-{unit-name}/`
 
 4. **Create Unit Brief** (CRITICAL):
-   For each unit, create `{UUU}-{unit-name}/unit-brief.md` using `.specsmd/aidlc/templates/inception/unit-brief-template.md`
+   For each unit, create `{UUU}-{unit-name}/unit-brief.md` using `.specsmd/aidlc-magento/templates/inception/unit-brief-template.md`
 
    This brief is the **input for Construction Agent**. Include:
    - Purpose and scope

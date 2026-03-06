@@ -118,7 +118,7 @@ Before creating a bolt, verify ALL required fields are present:
 ## Bolt Type
 
 **Type**: {type name}
-**Definition**: `.specsmd/aidlc/templates/construction/bolt-types/{type}.md`
+**Definition**: `.specsmd/aidlc-magento/templates/construction/bolt-types/{type}.md`
 
 ## Stages
 
@@ -219,7 +219,7 @@ Implement core authentication functionality including user registration with ema
 ## Bolt Type
 
 **Type**: DDD Construction Bolt
-**Definition**: `.specsmd/aidlc/templates/construction/bolt-types/ddd-construction-bolt.md`
+**Definition**: `.specsmd/aidlc-magento/templates/construction/bolt-types/ddd-construction-bolt.md`
 
 ## Stages
 

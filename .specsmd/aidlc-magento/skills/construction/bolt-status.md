@@ -19,7 +19,7 @@ Display detailed status of a specific bolt instance including stage progress, ar
 ## Input
 
 - **Required**: `--bolt-id` - The bolt instance ID
-- **Required**: `.specsmd/aidlc/memory-bank.yaml` - artifact schema
+- **Required**: `.specsmd/aidlc-magento/memory-bank.yaml` - artifact schema
 
 ---
 
@@ -34,7 +34,7 @@ Read bolt file from path defined by `schema.bolts`:
 
 ### 2. Load Bolt Type Definition
 
-Read the bolt type from `.specsmd/aidlc/templates/construction/bolt-types/{bolt_type}.md`:
+Read the bolt type from `.specsmd/aidlc-magento/templates/construction/bolt-types/{bolt_type}.md`:
 
 - Get total stages for this bolt type
 - Get stage names and expected outputs

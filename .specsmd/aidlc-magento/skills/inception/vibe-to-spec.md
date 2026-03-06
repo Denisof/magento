@@ -36,7 +36,7 @@ Convert a vibe-coded prototype (screenshots, HTML exports, or design mockups) in
 ## Input
 
 - **Required**: Path to prototype folder (e.g., `proto/`, `mockups/`, `discovery/`)
-- **Required**: `.specsmd/aidlc/memory-bank.yaml` - artifact schema
+- **Required**: `.specsmd/aidlc-magento/memory-bank.yaml` - artifact schema
 - **Optional**: Intent name to associate with (creates new if not provided)
 - **Optional**: Existing design system to extend
 

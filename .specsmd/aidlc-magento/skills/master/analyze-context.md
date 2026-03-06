@@ -18,7 +18,7 @@ Deduce the current project state and recommend the logical next step by inspecti
 
 ## Input
 
-- **Required**: `.specsmd/aidlc/memory-bank.yaml` - artifact schema
+- **Required**: `.specsmd/aidlc-magento/memory-bank.yaml` - artifact schema
 - **Required**: Project artifacts at paths defined in schema
 
 ---
@@ -27,7 +27,7 @@ Deduce the current project state and recommend the logical next step by inspecti
 
 ### 1. Load Schema
 
-Read `.specsmd/aidlc/memory-bank.yaml` to understand artifact paths:
+Read `.specsmd/aidlc-magento/memory-bank.yaml` to understand artifact paths:
 
 - `schema.intents` - where intents are stored
 - `schema.units` - where units are stored
