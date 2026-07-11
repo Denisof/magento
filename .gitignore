@@ -1,0 +1,59 @@
+# Magento platform (installed via Composer — not part of this deliverable)
+/vendor/
+/generated/
+/var/
+/pub/static/
+/pub/media/
+/pub/cron.php
+/app/etc/env.php
+/app/etc/config.php
+/app/design/
+/app/i18n/
+/lib/
+/setup/
+/dev/
+/bin/
+/phpserver/
+/update/
+
+# Magento sample/config files at repo root
+/.htaccess
+/.htaccess.sample
+/.user.ini
+/auth.json
+/auth.json.sample
+/nginx.conf.sample
+/package.json.sample
+/Gruntfile.js.sample
+/grunt-config.json.sample
+/composer.json
+/composer.lock
+/CHANGELOG.md
+/COPYING.txt
+/LICENSE.txt
+/LICENSE_AFL.txt
+/SECURITY.md
+/.php-cs-fixer.dist.php
+/.php-cs-fixer.cache
+/.editorconfig
+
+# Local environment
+/.ddev/
+/.env
+/.mcp.json
+/.playwright-mcp/
+
+# Build/test artifacts
+*.log
+.phpunit.result.cache
+/clover.xml
+/coverage/
+
+# IDE
+/.idea/
+/.vscode/
+*.iml
+
+# OS
+.DS_Store
+Thumbs.db

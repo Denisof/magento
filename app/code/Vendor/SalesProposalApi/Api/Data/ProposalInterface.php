@@ -1,0 +1,312 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Vendor\SalesProposalApi\Api\Data;
+
+use Magento\Framework\Api\ExtensibleDataInterface;
+
+/**
+ * Sales proposal aggregate root.
+ *
+ * A proposal is a negotiated sales offer document. It is deliberately not a cart: it carries no
+ * pricing or tax logic of its own and is converted into a native Magento quote only at activation.
+ * Items and fees are mutable only while the proposal is in the draft status; the status field is
+ * written exclusively by the domain state machine.
+ *
+ * @api
+ */
+interface ProposalInterface extends ExtensibleDataInterface
+{
+    /**#@+
+     * Field name constants.
+     */
+    public const ENTITY_ID = 'entity_id';
+    public const NAME = 'name';
+    public const CUSTOMER_ID = 'customer_id';
+    public const STORE_ID = 'store_id';
+    public const STATUS = 'status';
+    public const CURRENCY_CODE = 'currency_code';
+    public const CUSTOMER_REFERENCE = 'customer_reference';
+    public const EXPIRES_AT = 'expires_at';
+    public const TERMS_ACCEPTED_AT = 'terms_accepted_at';
+    public const ACTIVATED_AT = 'activated_at';
+    public const GRAND_TOTAL = 'grand_total';
+    public const MATERIALIZED_QUOTE_ID = 'materialized_quote_id';
+    public const ORDER_ID = 'order_id';
+    public const CREATED_BY_ID = 'created_by_id';
+    public const CREATED_BY_TYPE = 'created_by_type';
+    public const CREATED_AT = 'created_at';
+    public const UPDATED_AT = 'updated_at';
+    public const ITEMS = 'items';
+    public const FEES = 'fees';
+    /**#@-*/
+
+    /**#@+
+     * Proposal lifecycle statuses.
+     *
+     * Legal transitions: draft -> open -> activated -> ordered; revoked from draft or open;
+     * expired from open.
+     */
+    public const STATUS_DRAFT = 'draft';
+    public const STATUS_OPEN = 'open';
+    public const STATUS_ACTIVATED = 'activated';
+    public const STATUS_ORDERED = 'ordered';
+    public const STATUS_REVOKED = 'revoked';
+    public const STATUS_EXPIRED = 'expired';
+    /**#@-*/
+
+    /**#@+
+     * Actor types behind the created-by pair.
+     */
+    public const CREATED_BY_TYPE_ADMIN = 'admin';
+    public const CREATED_BY_TYPE_INTEGRATION = 'integration';
+    public const CREATED_BY_TYPE_CUSTOMER = 'customer';
+    /**#@-*/
+
+    /**
+     * Get the proposal identifier, or null for a proposal that has never been persisted.
+     */
+    public function getEntityId(): ?int;
+
+    /**
+     * Set the proposal identifier.
+     */
+    public function setEntityId(?int $entityId): ProposalInterface;
+
+    /**
+     * Get the human-readable proposal name shown to the sales side and the customer.
+     */
+    public function getName(): string;
+
+    /**
+     * Set the human-readable proposal name.
+     */
+    public function setName(string $name): ProposalInterface;
+
+    /**
+     * Get the identifier of the customer the proposal is addressed to.
+     */
+    public function getCustomerId(): int;
+
+    /**
+     * Set the identifier of the customer the proposal is addressed to.
+     */
+    public function setCustomerId(int $customerId): ProposalInterface;
+
+    /**
+     * Get the store the proposal belongs to.
+     */
+    public function getStoreId(): int;
+
+    /**
+     * Set the store the proposal belongs to.
+     */
+    public function setStoreId(int $storeId): ProposalInterface;
+
+    /**
+     * Get the current lifecycle status, one of the STATUS_* constants.
+     */
+    public function getStatus(): string;
+
+    /**
+     * Set the lifecycle status.
+     *
+     * Callers outside the domain state machine must not use this setter to drive transitions.
+     *
+     * @param string $status One of the STATUS_* constants.
+     */
+    public function setStatus(string $status): ProposalInterface;
+
+    /**
+     * Get the base currency code snapshotted at creation time.
+     */
+    public function getCurrencyCode(): string;
+
+    /**
+     * Set the base currency code snapshot.
+     */
+    public function setCurrencyCode(string $currencyCode): ProposalInterface;
+
+    /**
+     * Get the customer's own reference for the proposal, typically a purchase order number.
+     */
+    public function getCustomerReference(): ?string;
+
+    /**
+     * Set the customer's own reference for the proposal.
+     */
+    public function setCustomerReference(?string $customerReference): ProposalInterface;
+
+    /**
+     * Get the expiry moment, or null when the proposal never expires.
+     *
+     * @return string|null UTC timestamp, 'Y-m-d H:i:s'.
+     */
+    public function getExpiresAt(): ?string;
+
+    /**
+     * Set the expiry moment.
+     *
+     * @param string|null $expiresAt UTC timestamp, 'Y-m-d H:i:s'.
+     */
+    public function setExpiresAt(?string $expiresAt): ProposalInterface;
+
+    /**
+     * Get the moment the customer accepted the terms and conditions by enabling the proposal.
+     *
+     * @return string|null UTC timestamp, 'Y-m-d H:i:s'; null while acceptance has not happened.
+     */
+    public function getTermsAcceptedAt(): ?string;
+
+    /**
+     * Set the terms and conditions acceptance moment.
+     *
+     * @param string|null $termsAcceptedAt UTC timestamp, 'Y-m-d H:i:s'.
+     */
+    public function setTermsAcceptedAt(?string $termsAcceptedAt): ProposalInterface;
+
+    /**
+     * Get the moment the proposal was activated, i.e. materialized into a native quote.
+     *
+     * @return string|null UTC timestamp, 'Y-m-d H:i:s'.
+     */
+    public function getActivatedAt(): ?string;
+
+    /**
+     * Set the activation moment.
+     *
+     * @param string|null $activatedAt UTC timestamp, 'Y-m-d H:i:s'.
+     */
+    public function setActivatedAt(?string $activatedAt): ProposalInterface;
+
+    /**
+     * Get the fee-inclusive grand total in base currency.
+     */
+    public function getGrandTotal(): float;
+
+    /**
+     * Set the fee-inclusive grand total in base currency.
+     */
+    public function setGrandTotal(float $grandTotal): ProposalInterface;
+
+    /**
+     * Get the identifier of the native quote this proposal materialized into.
+     *
+     * Set if and only if the status is activated or ordered.
+     */
+    public function getMaterializedQuoteId(): ?int;
+
+    /**
+     * Set the identifier of the native quote this proposal materialized into.
+     */
+    public function setMaterializedQuoteId(?int $materializedQuoteId): ProposalInterface;
+
+    /**
+     * Get the identifier of the order placed from the materialized quote.
+     *
+     * Set if and only if the status is ordered.
+     */
+    public function getOrderId(): ?int;
+
+    /**
+     * Set the identifier of the order placed from the materialized quote.
+     */
+    public function setOrderId(?int $orderId): ProposalInterface;
+
+    /**
+     * Get the identifier of the actor that created the proposal, scoped by the created-by type.
+     */
+    public function getCreatedById(): int;
+
+    /**
+     * Set the identifier of the actor that created the proposal.
+     */
+    public function setCreatedById(int $createdById): ProposalInterface;
+
+    /**
+     * Get the type of actor that created the proposal, one of the CREATED_BY_TYPE_* constants.
+     */
+    public function getCreatedByType(): string;
+
+    /**
+     * Set the type of actor that created the proposal.
+     *
+     * @param string $createdByType One of the CREATED_BY_TYPE_* constants.
+     */
+    public function setCreatedByType(string $createdByType): ProposalInterface;
+
+    /**
+     * Get the creation moment.
+     *
+     * @return string|null UTC timestamp, 'Y-m-d H:i:s'; null before the first save.
+     */
+    public function getCreatedAt(): ?string;
+
+    /**
+     * Set the creation moment.
+     *
+     * @param string|null $createdAt UTC timestamp, 'Y-m-d H:i:s'.
+     */
+    public function setCreatedAt(?string $createdAt): ProposalInterface;
+
+    /**
+     * Get the last modification moment.
+     *
+     * @return string|null UTC timestamp, 'Y-m-d H:i:s'; null before the first save.
+     */
+    public function getUpdatedAt(): ?string;
+
+    /**
+     * Set the last modification moment.
+     *
+     * @param string|null $updatedAt UTC timestamp, 'Y-m-d H:i:s'.
+     */
+    public function setUpdatedAt(?string $updatedAt): ProposalInterface;
+
+    /**
+     * Get the proposal line items.
+     *
+     * @return ProposalItemInterface[]
+     */
+    public function getItems(): array;
+
+    /**
+     * Set the proposal line items.
+     *
+     * @param ProposalItemInterface[] $items
+     */
+    public function setItems(array $items): ProposalInterface;
+
+    /**
+     * Get the custom fees carried by the proposal.
+     *
+     * @return FeeInterface[]
+     */
+    public function getFees(): array;
+
+    /**
+     * Set the custom fees carried by the proposal.
+     *
+     * @param FeeInterface[] $fees
+     */
+    public function setFees(array $fees): ProposalInterface;
+
+    /**
+     * Get the extension attributes of the proposal.
+     *
+     * The @return annotation is required by Magento's TypeProcessor, which reads the
+     * docblock (not the native type) when generating the extension interface.
+     *
+     * @return \Vendor\SalesProposalApi\Api\Data\ProposalExtensionInterface|null
+     */
+    public function getExtensionAttributes(): ?ProposalExtensionInterface;
+
+    /**
+     * Set the extension attributes of the proposal.
+     *
+     * @param \Vendor\SalesProposalApi\Api\Data\ProposalExtensionInterface $extensionAttributes
+     * @return $this
+     */
+    public function setExtensionAttributes(ProposalExtensionInterface $extensionAttributes): ProposalInterface;
+}

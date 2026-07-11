@@ -1,0 +1,19 @@
+<?xml version="1.0"?>
+<!--
+    Umbrella ACL root for the Sales Proposal bounded context.
+
+    Granular children (Vendor_SalesProposal::create, ::manage_items, ::revoke, ::view_all)
+    are added by unit 002 (proposal-management-api) alongside webapi.xml, in this same file.
+    Registering the parent here gives those children a stable anchor without exposing any
+    route in this bolt.
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:Acl/etc/acl.xsd">
+    <acl>
+        <resources>
+            <resource id="Magento_Backend::admin">
+                <resource id="Vendor_SalesProposal::proposal" title="Sales Proposals" sortOrder="10"/>
+            </resource>
+        </resources>
+    </acl>
+</config>

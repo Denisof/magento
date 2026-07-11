@@ -1,0 +1,20 @@
+{
+    "name": "vendor/module-sales-proposal-api",
+    "description": "Service contracts for the Sales Proposal bounded context",
+    "type": "magento2-module",
+    "license": "OSL-3.0",
+    "version": "1.0.0",
+    "require": {
+        "php": "~8.1.0||~8.2.0||~8.3.0",
+        "magento/framework": "^103.0",
+        "magento/module-quote": "^101.2"
+    },
+    "autoload": {
+        "psr-4": {
+            "Vendor\\SalesProposalApi\\": ""
+        },
+        "files": [
+            "registration.php"
+        ]
+    }
+}
