@@ -1,20 +1,33 @@
 <?xml version="1.0"?>
 <!--
-    Intentionally empty of preferences (ADR-001: preferences ship with their implementations).
+    Preferences ship with their implementations (ADR-001), so this bolt registers exactly the five it
+    implements: the persistence core. The remaining contracts of Vendor_SalesProposalApi stay without
+    a preference until the bolt that ships their concrete class arrives:
 
-    Vendor_SalesProposalApi declares the full contract surface up front, but the implementations
-    arrive across several units. A preference pointing at a class that does not exist yet breaks
-    setup:di:compile, and stub implementations would be dead code that fakes progress. So each
-    <preference> is added by the bolt that ships its concrete class:
-
-        ProposalRepositoryInterface + data models -> bolt 002 (persistence)
-        ProposalManagementInterface              -> bolt 004 (management service)
-        MaterializerInterface                    -> bolt 007 (checkout materialization)
-        CartLockGuardInterface                   -> bolt 010 (cart lock)
+        ProposalManagementInterface -> bolt 004 (management service)
+        MaterializerInterface       -> bolt 007 (checkout materialization)
+        CartLockGuardInterface      -> bolt 010 (cart lock)
 
     An interface without a preference is harmless until something injects it, so compilation stays
     green at every cut line.
 -->
 <config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="urn:magento:framework:ObjectManager/etc/config.xsd">
+    <preference for="Vendor\SalesProposalApi\Api\ProposalRepositoryInterface"
+                type="Vendor\SalesProposal\Model\ProposalRepository"/>
+    <preference for="Vendor\SalesProposalApi\Api\Data\ProposalInterface"
+                type="Vendor\SalesProposal\Model\Proposal"/>
+    <preference for="Vendor\SalesProposalApi\Api\Data\ProposalItemInterface"
+                type="Vendor\SalesProposal\Model\ProposalItem"/>
+    <preference for="Vendor\SalesProposalApi\Api\Data\FeeInterface"
+                type="Vendor\SalesProposal\Model\Fee"/>
+    <!--
+        ProposalSearchResultsInterface declares native return types (getItems(): array), which the
+        generic Magento\Framework\Api\SearchResults cannot satisfy — its accessors are untyped, and
+        an untyped inherited method cannot implement a typed interface method. ProposalSearchResults
+        is the minimal subclass that restates the two accessors with the contract's types, exactly as
+        core does for its own typed search-result contracts.
+    -->
+    <preference for="Vendor\SalesProposalApi\Api\Data\ProposalSearchResultsInterface"
+                type="Vendor\SalesProposal\Model\ProposalSearchResults"/>
 </config>

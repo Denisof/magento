@@ -1,0 +1,50 @@
+{
+    "sales_proposal": {
+        "column": {
+            "entity_id": true,
+            "name": true,
+            "customer_id": true,
+            "store_id": true,
+            "status": true,
+            "currency_code": true,
+            "customer_reference": true,
+            "expires_at": true,
+            "terms_accepted_at": true,
+            "activated_at": true,
+            "custom_fees": true,
+            "grand_total": true,
+            "materialized_quote_id": true,
+            "order_id": true,
+            "created_by_id": true,
+            "created_by_type": true,
+            "created_at": true,
+            "updated_at": true
+        },
+        "index": {
+            "SALES_PROPOSAL_CUSTOMER_ID_STATUS": true,
+            "SALES_PROPOSAL_MATERIALIZED_QUOTE_ID": true,
+            "SALES_PROPOSAL_EXPIRES_AT_STATUS": true
+        },
+        "constraint": {
+            "PRIMARY": true
+        }
+    },
+    "sales_proposal_item": {
+        "column": {
+            "item_id": true,
+            "proposal_id": true,
+            "sku": true,
+            "qty": true,
+            "negotiated_price": true,
+            "sort_order": true,
+            "row_total": true
+        },
+        "index": {
+            "SALES_PROPOSAL_ITEM_PROPOSAL_ID": true
+        },
+        "constraint": {
+            "PRIMARY": true,
+            "SALES_PROPOSAL_ITEM_PROPOSAL_ID_SALES_PROPOSAL_ENTITY_ID": true
+        }
+    }
+}

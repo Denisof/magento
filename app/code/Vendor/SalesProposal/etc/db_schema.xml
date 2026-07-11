@@ -1,0 +1,90 @@
+<?xml version="1.0"?>
+<!--
+    Sales proposal aggregate storage.
+
+    Two tables, one aggregate: the root row carries every facet of a proposal (fees included, as a
+    JSON column per ADR-002) and the item table carries its lines. The only foreign key in the
+    design points from the item table to its root, so a proposal read costs two queries and no core
+    Magento table is ever constrained by this module (customer_id, store_id, materialized_quote_id,
+    order_id and sku are plain, indexed columns).
+-->
+<schema xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:Setup/Declaration/Schema/etc/schema.xsd">
+    <table name="sales_proposal" resource="default" engine="innodb" comment="Sales Proposal aggregate root">
+        <column xsi:type="int" name="entity_id" unsigned="true" nullable="false" identity="true"
+                comment="Proposal ID"/>
+        <column xsi:type="varchar" name="name" length="255" nullable="false"
+                comment="Human-readable proposal name"/>
+        <column xsi:type="int" name="customer_id" unsigned="true" nullable="false"
+                comment="Customer the proposal is addressed to (no FK into core by design)"/>
+        <column xsi:type="smallint" name="store_id" unsigned="true" nullable="false"
+                comment="Store scope of the proposal"/>
+        <column xsi:type="varchar" name="status" length="20" nullable="false" default="draft"
+                comment="Lifecycle status, written exclusively by the domain state machine"/>
+        <column xsi:type="varchar" name="currency_code" length="3" nullable="false"
+                comment="Base currency code snapshotted at creation"/>
+        <column xsi:type="varchar" name="customer_reference" length="255" nullable="true"
+                comment="Customer's own reference, typically a purchase order number"/>
+        <column xsi:type="timestamp" name="expires_at" on_update="false" nullable="true"
+                comment="Expiry moment in UTC, written by the domain"/>
+        <column xsi:type="timestamp" name="terms_accepted_at" on_update="false" nullable="true"
+                comment="Terms and conditions acceptance moment in UTC, written by the domain"/>
+        <column xsi:type="timestamp" name="activated_at" on_update="false" nullable="true"
+                comment="Activation moment in UTC, written by the domain"/>
+        <column xsi:type="json" name="custom_fees" nullable="true"
+                comment="Custom fees as an array of label/amount/tax_class_id objects (ADR-002)"/>
+        <column xsi:type="decimal" name="grand_total" scale="4" precision="20" unsigned="false" nullable="false"
+                default="0" comment="Fee-inclusive grand total in base currency, recomputed server-side"/>
+        <column xsi:type="int" name="materialized_quote_id" unsigned="true" nullable="true"
+                comment="Native quote the proposal materialized into; the cart lock guard's lookup key"/>
+        <column xsi:type="int" name="order_id" unsigned="true" nullable="true"
+                comment="Order placed from the materialized quote"/>
+        <column xsi:type="int" name="created_by_id" unsigned="true" nullable="false"
+                comment="Identifier of the actor that created the proposal"/>
+        <column xsi:type="varchar" name="created_by_type" length="32" nullable="false"
+                comment="Type of actor that created the proposal: admin, integration or customer"/>
+        <column xsi:type="timestamp" name="created_at" on_update="false" nullable="false"
+                default="CURRENT_TIMESTAMP" comment="Creation moment"/>
+        <column xsi:type="timestamp" name="updated_at" on_update="true" nullable="false"
+                default="CURRENT_TIMESTAMP" comment="Last modification moment"/>
+        <constraint xsi:type="primary" referenceId="PRIMARY">
+            <column name="entity_id"/>
+        </constraint>
+        <index referenceId="SALES_PROPOSAL_CUSTOMER_ID_STATUS" indexType="btree">
+            <column name="customer_id"/>
+            <column name="status"/>
+        </index>
+        <index referenceId="SALES_PROPOSAL_MATERIALIZED_QUOTE_ID" indexType="btree">
+            <column name="materialized_quote_id"/>
+        </index>
+        <index referenceId="SALES_PROPOSAL_EXPIRES_AT_STATUS" indexType="btree">
+            <column name="expires_at"/>
+            <column name="status"/>
+        </index>
+    </table>
+    <table name="sales_proposal_item" resource="default" engine="innodb" comment="Sales Proposal line item">
+        <column xsi:type="int" name="item_id" unsigned="true" nullable="false" identity="true"
+                comment="Proposal Item ID"/>
+        <column xsi:type="int" name="proposal_id" unsigned="true" nullable="false"
+                comment="Owning proposal; the only foreign key in the design"/>
+        <column xsi:type="varchar" name="sku" length="64" nullable="false"
+                comment="SKU of the offered product (no FK into catalog by design)"/>
+        <column xsi:type="decimal" name="qty" scale="4" precision="12" unsigned="false" nullable="false"
+                comment="Offered quantity"/>
+        <column xsi:type="decimal" name="negotiated_price" scale="4" precision="20" unsigned="false"
+                nullable="false" comment="Negotiated unit price in base currency"/>
+        <column xsi:type="int" name="sort_order" unsigned="false" nullable="false" default="0"
+                comment="Position of the item within the proposal"/>
+        <column xsi:type="decimal" name="row_total" scale="4" precision="20" unsigned="false" nullable="false"
+                default="0" comment="Derived row total, recomputed server-side as qty * negotiated_price"/>
+        <constraint xsi:type="primary" referenceId="PRIMARY">
+            <column name="item_id"/>
+        </constraint>
+        <constraint xsi:type="foreign" referenceId="SALES_PROPOSAL_ITEM_PROPOSAL_ID_SALES_PROPOSAL_ENTITY_ID"
+                    table="sales_proposal_item" column="proposal_id" referenceTable="sales_proposal"
+                    referenceColumn="entity_id" onDelete="CASCADE"/>
+        <index referenceId="SALES_PROPOSAL_ITEM_PROPOSAL_ID" indexType="btree">
+            <column name="proposal_id"/>
+        </index>
+    </table>
+</schema>
