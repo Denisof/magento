@@ -1,0 +1,20 @@
+{
+    "name": "vendor/module-sales-proposal",
+    "description": "Sales Proposal domain implementation",
+    "type": "magento2-module",
+    "license": "OSL-3.0",
+    "version": "1.0.0",
+    "require": {
+        "php": "~8.1.0||~8.2.0||~8.3.0",
+        "magento/framework": "^103.0",
+        "vendor/module-sales-proposal-api": "*"
+    },
+    "autoload": {
+        "psr-4": {
+            "Vendor\\SalesProposal\\": ""
+        },
+        "files": [
+            "registration.php"
+        ]
+    }
+}

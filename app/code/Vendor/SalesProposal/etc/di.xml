@@ -1,0 +1,20 @@
+<?xml version="1.0"?>
+<!--
+    Intentionally empty of preferences (ADR-001: preferences ship with their implementations).
+
+    Vendor_SalesProposalApi declares the full contract surface up front, but the implementations
+    arrive across several units. A preference pointing at a class that does not exist yet breaks
+    setup:di:compile, and stub implementations would be dead code that fakes progress. So each
+    <preference> is added by the bolt that ships its concrete class:
+
+        ProposalRepositoryInterface + data models -> bolt 002 (persistence)
+        ProposalManagementInterface              -> bolt 004 (management service)
+        MaterializerInterface                    -> bolt 007 (checkout materialization)
+        CartLockGuardInterface                   -> bolt 010 (cart lock)
+
+    An interface without a preference is harmless until something injects it, so compilation stays
+    green at every cut line.
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:ObjectManager/etc/config.xsd">
+</config>
