@@ -27,6 +27,11 @@ depends_on: []
 - [ ] **Given** an item payload referencing a non-simple product type (configurable, bundle, grouped, virtual, downloadable), **When** the operation is called, **Then** it is rejected with an explicit message and `error_code` stating that v1 supports simple products only
 - [ ] **Given** an item payload with an unknown SKU, qty ≤ 0, or price < 0, **When** the operation is called, **Then** a service-layer validation exception with the corresponding `error_code` is thrown (matrix in story 003) and nothing is persisted
 
+## Acceptance Criteria (added — ADR-004, security review of bolt 001)
+
+- [ ] **Given** an item payload that also carries `row_total` or `proposal_id`, **When** the item is added, **Then** both are ignored: `row_total` is recomputed as `qty × negotiated_price` server-side and `proposal_id` comes from the route, so an item can never be grafted onto another proposal's aggregate — asserted by an API test with a hostile body
+- [ ] **Given** the route binding, **When** reviewed, **Then** it uses `ProposalItemRequestInterface` (sku, qty, negotiated_price, sort_order only), never `ProposalItemInterface`
+
 ## Technical Notes
 
 - Item operations live on `ProposalManagementInterface` (`SalesProposalApi\Api`); items are part of the proposal aggregate — persist via unit-001 `ProposalRepositoryInterface` saving the aggregate, no separate item table access from this service.

@@ -145,8 +145,12 @@ column list incl. `terms_accepted_at`, `activated_at`, `custom_fees` JSON).
 
 ### Integration Points
 
-- `magento/framework` only (this bolt). `module-quote` composer requirement enters
-  with unit 003/004 code, not before (keep dependencies honest per bolt).
+- `magento/framework` **and `magento/module-quote`**: `MaterializerInterface` and
+  `CartLockGuardInterface` type-hint `Magento\Quote\Api\Data\CartInterface`, and
+  ADR-003 places both contracts in this bolt — so the Api module's composer.json
+  requires `magento/module-quote` from the start. (Corrected during Stage 5 review:
+  an earlier draft of this section claimed framework-only, which the code correctly
+  contradicts.)
 
 ### Verification (Stage 4 exit checks for this bolt)
 

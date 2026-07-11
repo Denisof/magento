@@ -27,6 +27,11 @@ depends_on: []
 - [ ] **Given** no token or an anonymous/guest request, **When** either `/mine` route is called, **Then** the response is 401 (guests are out of scope per FR-5)
 - [ ] **Given** the ownership check were removed from the webapi layer only, **When** the service method is invoked directly with a foreign proposal ID + customer ID, **Then** the service itself still denies access — an API test plus a unit test prove the validation lives in the service layer, not only in webapi `self` routing
 
+## Acceptance Criteria (added — ADR-004, security review of bolt 001)
+
+- [ ] **Given** the `/mine/:id` route, **When** its wiring is reviewed, **Then** it does NOT bind directly to `ProposalRepositoryInterface::get()` — `self` proves only that *some* customer is authenticated, not ownership of that ID. It goes through a customer-scoped service method asserting `proposal.getCustomerId() === userContext.getUserId()`
+- [ ] **Given** an authenticated customer requesting another customer's proposal ID, **When** `/mine/:id` is called, **Then** the response is `404 NoSuchEntityException` — deliberately not 403, which would confirm the ID exists and enable enumeration of the negotiated prices and PO references of other customers
+
 ## Technical Notes
 
 - `webapi.xml` entries in the SalesProposalApi module use resource `self`; the bound service methods take `$customerId` resolved by the webapi framework from the token (`%customer_id%` force-default parameter) — the client can never supply it.

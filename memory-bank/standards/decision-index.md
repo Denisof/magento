@@ -1,6 +1,6 @@
 ---
-last_updated: 2026-07-11T21:35:00Z
-total_decisions: 3
+last_updated: 2026-07-11T22:10:00Z
+total_decisions: 4
 ---
 
 # Decision Index
@@ -17,6 +17,14 @@ Use this to find relevant prior decisions when working on related features.
 ---
 
 ## Decisions
+
+### ADR-004: Separate webapi input DTOs — never bind `ProposalInterface` as a REST request body
+- **Status**: accepted
+- **Date**: 2026-07-11
+- **Bolt**: 001-proposal-domain (proposal-domain)
+- **Path**: `bolts/001-proposal-domain/adr-004-webapi-input-dto-separation.md`
+- **Summary**: Magento's `ServiceInputProcessor` maps a REST body onto every setter of the parameter type, so binding the aggregate contract would let a client POST its own `status`, `grand_total`, or `created_by_*`. REST routes bind dedicated request interfaces exposing only client-settable fields; everything else is derived server-side, and customer-plane reads assert ownership rather than trusting the `self` resource.
+- **Read when**: Declaring ANY webapi.xml route or service method that takes a request body; adding a field to `ProposalInterface` (ask: is it now client-settable?); implementing create/addItems/enable or the `/mine` endpoints; writing API tests (a hostile-body test is required); reviewing anything that touches ownership or `self` resources.
 
 ### ADR-003: `MaterializerInterface` contract in the Api module to break API↔materialization circularity
 - **Status**: accepted

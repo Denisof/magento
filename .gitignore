@@ -44,6 +44,7 @@
 /.playwright-mcp/
 
 # Build/test artifacts
+/node_modules/
 *.log
 .phpunit.result.cache
 /clover.xml

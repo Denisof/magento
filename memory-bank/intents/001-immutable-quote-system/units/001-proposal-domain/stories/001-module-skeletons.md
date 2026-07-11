@@ -3,11 +3,11 @@ id: 001-module-skeletons
 unit: 001-proposal-domain
 intent: 001-immutable-quote-system
 story_type: module
-status: ready
+status: complete
 priority: must
-created: 2026-07-11T20:40:00Z
+created: '2026-07-11T20:40:00Z'
 assigned_bolt: 001-proposal-domain
-implemented: false
+implemented: true
 depends_on: []
 ---
 

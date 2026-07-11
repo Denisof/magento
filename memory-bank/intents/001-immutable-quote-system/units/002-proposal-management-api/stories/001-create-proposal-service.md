@@ -27,6 +27,11 @@ depends_on: []
 - [ ] **Given** a proposal in a status where the transition is illegal (e.g. revoke on `ordered`, open on `revoked`), **When** `open()` or `revoke()` is called, **Then** the `StateMachine`'s `InvalidTransitionException` propagates as a 409-mapped domain exception with a machine-readable `error_code` and no status change is persisted
 - [ ] **Given** create input with an unknown customer, expiry in the past, or a negative fee, **When** `create()` is called, **Then** a validation exception carrying the corresponding `error_code` is thrown at the service layer and nothing is persisted (detailed matrix in story 003)
 
+## Acceptance Criteria (added — ADR-004, security review of bolt 001)
+
+- [ ] **Given** a create request whose body also carries `status`, `grand_total`, `materialized_quote_id`, `order_id`, `terms_accepted_at`, `activated_at`, `created_by_id`, `created_by_type`, or `entity_id`, **When** the proposal is created, **Then** every one of those values is ignored: status is `draft` (set only via the StateMachine), `grand_total` is recomputed server-side, `created_by_*` is derived from `UserContextInterface`, and the linkage/timestamp fields are null — asserted by an API test that POSTs a hostile body
+- [ ] **Given** the service signature, **When** reviewed, **Then** the webapi route binds `ProposalCreateRequestInterface` (client-settable fields only: name, customer_id, store_id, customer_reference, expires_at, fees) — never `ProposalInterface`, whose setters would otherwise be mass-assignable by `ServiceInputProcessor`
+
 ## Technical Notes
 
 - Implement against `ProposalManagementInterface` declared in the `SalesProposalApi\Api` namespace; concrete class in the `SalesProposal` domain module wired via di.xml preference. Constructor injection only.

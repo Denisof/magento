@@ -3,37 +3,40 @@ id: 001-proposal-domain
 unit: 001-proposal-domain
 intent: 001-immutable-quote-system
 type: ddd-construction-bolt
-status: in-progress
+status: complete
 stories:
   - 001-module-skeletons
   - 002-di-preferences-and-acl-root
-created: 2026-07-11T20:45:00Z
-started: 2026-07-11T21:05:00Z
-completed: null
-current_stage: implement
+created: '2026-07-11T20:45:00Z'
+started: '2026-07-11T21:05:00Z'
+completed: '2026-07-11T21:36:21Z'
+current_stage: null
 stages_completed:
   - name: domain-model
-    completed: 2026-07-11T21:20:00Z
+    completed: '2026-07-11T21:20:00Z'
     artifact: ddd-01-domain-model.md
   - name: technical-design
-    completed: 2026-07-11T21:30:00Z
+    completed: '2026-07-11T21:30:00Z'
     artifact: ddd-02-technical-design.md
   - name: adr-analysis
-    completed: 2026-07-11T21:35:00Z
+    completed: '2026-07-11T21:35:00Z'
     artifact: adr-001-preferences-ship-with-implementations.md, adr-002-custom-fees-json-column.md, adr-003-materializer-contract-in-api-module.md
-
+  - name: implement
+    completed: '2026-07-11T21:55:00Z'
+    artifact: app/code/Vendor/SalesProposalApi, app/code/Vendor/SalesProposal
+  - name: test
+    completed: '2026-07-11T22:15:00Z'
+    artifact: ddd-03-test-report.md
 requires_bolts: []
 enables_bolts:
   - 002-proposal-domain
 requires_units: []
 blocks: false
-
 complexity:
   avg_complexity: 1
   avg_uncertainty: 1
   max_dependencies: 1
   testing_scope: 1
-
 stories_execution:
   - group: 1
     parallel: false
