@@ -1,0 +1,29 @@
+<?xml version="1.0"?>
+<!-- Copyright © 2026 MyCompany. All rights reserved. -->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Backend:etc/menu.xsd">
+    <menu>
+        <add id="MyCompany_BannerSlider::banner_slider"
+             title="Banner Slider"
+             module="MyCompany_BannerSlider"
+             sortOrder="50"
+             parent="Magento_Backend::content"
+             resource="MyCompany_BannerSlider::banner_slider"/>
+
+        <add id="MyCompany_BannerSlider::slider_index"
+             title="Sliders"
+             module="MyCompany_BannerSlider"
+             sortOrder="10"
+             parent="MyCompany_BannerSlider::banner_slider"
+             action="mycompany_bannerslider/slider/index"
+             resource="MyCompany_BannerSlider::manage"/>
+
+        <add id="MyCompany_BannerSlider::banner_index"
+             title="Banners"
+             module="MyCompany_BannerSlider"
+             sortOrder="20"
+             parent="MyCompany_BannerSlider::banner_slider"
+             action="mycompany_bannerslider/banner/index"
+             resource="MyCompany_BannerSlider::manage"/>
+    </menu>
+</config>

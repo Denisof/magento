@@ -1,0 +1,21 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright © MyCompany. All rights reserved.
+ */
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:ObjectManager/etc/config.xsd">
+
+    <!--
+        Wire the BannerSlider ImageUploader singleton into the Upload controller.
+        The controller injects ImageUploader directly via constructor, so this
+        entry ensures the adminhtml area uses the same configured instance.
+    -->
+    <type name="MyCompany\BannerSlider\Controller\Adminhtml\Banner\Upload">
+        <arguments>
+            <argument name="imageUploader" xsi:type="object">MyCompany\BannerSlider\Model\Banner\ImageUploader</argument>
+        </arguments>
+    </type>
+
+</config>
