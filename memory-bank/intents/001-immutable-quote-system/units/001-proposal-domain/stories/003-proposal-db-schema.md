@@ -3,12 +3,13 @@ id: 003-proposal-db-schema
 unit: 001-proposal-domain
 intent: 001-immutable-quote-system
 story_type: model
-status: ready
+status: complete
 priority: must
-created: 2026-07-11T20:40:00Z
+created: '2026-07-11T20:40:00Z'
 assigned_bolt: 002-proposal-domain
-implemented: false
-depends_on: [001-module-skeletons]
+implemented: true
+depends_on:
+  - 001-module-skeletons
 ---
 
 # Story: 003-proposal-db-schema
@@ -24,7 +25,7 @@ depends_on: [001-module-skeletons]
 - [ ] **Given** `Vendor_SalesProposal/etc/db_schema.xml`, **When** `bin/magento setup:upgrade` runs, **Then** tables `sales_proposal` and `sales_proposal_item` are created and `setup:db-declaration:generate-whitelist` output is committed alongside
 - [ ] **Given** `sales_proposal`, **When** its columns are inspected, **Then** they match the domain model entity: `entity_id` (PK), `name`, `customer_id`, `store_id`, `status`, `currency_code`, `customer_reference` (nullable — replaces CustomerReference), `expires_at` (nullable, UTC — replaces ExpiredQuote), `terms_accepted_at` (nullable, UTC — replaces TermsAndConditions), `activated_at` (nullable, UTC), `custom_fees` (JSON, nullable — array of `{label, amount, tax_class_id}`, replaces CustomFee), `grand_total`, `materialized_quote_id` (nullable), `order_id` (nullable), `created_by_id`, `created_by_type`, `created_at`, `updated_at`
 - [ ] **Given** `sales_proposal_item`, **When** its columns are inspected, **Then** they match the unit brief: `item_id` (PK), `proposal_id` (FK to `sales_proposal.entity_id`, CASCADE delete), `sku`, `qty`, `negotiated_price` (base currency, decimal 20,4), `sort_order`, `row_total`
-- [ ] **Given** the declared indexes, **When** `EXPLAIN` is run on the unit's three query patterns, **Then** each uses an index: composite `(customer_id, status)` for account listing, `(materialized_quote_id)` for the guard/linkage lookup, composite `(expires_at, status)` for the expiration sweep
+- [ ] **Given** the declared indexes, **When** `EXPLAIN` is run on the unit's three query patterns, **Then** each uses an index: composite `(customer_id, status)` for account listing, `(materialized_quote_id)` for the guard/linkage lookup, composite `(status, expires_at)` for the expiration sweep — equality column first, since open proposals are a small stable slice while the already-expired set grows forever (measured 10× fewer rows examined; see bolt 002 test report)
 - [ ] **Given** the schema, **When** foreign keys are inspected, **Then** there are NO foreign keys into core Magento tables (`customer_entity`, `quote`, `sales_order`, `store`) — `customer_id`, `store_id`, `materialized_quote_id`, `order_id` are plain indexed columns; the only FK is the intra-aggregate `sales_proposal_item.proposal_id → sales_proposal.entity_id`
 
 ## Technical Notes
@@ -44,7 +45,7 @@ depends_on: [001-module-skeletons]
 
 ### Enables
 - 004-proposal-models-and-resources (resource models map to these tables)
-- 009-expiration-cron (relies on the `expires_at + status` index)
+- 009-expiration-cron (relies on the `(status, expires_at)` index)
 
 ## Edge Cases
 
