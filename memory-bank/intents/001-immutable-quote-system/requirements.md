@@ -1,0 +1,353 @@
+---
+intent: 001-immutable-quote-system
+phase: inception
+status: inception-complete
+created: 2026-07-11T16:02:47Z
+updated: 2026-07-11T20:31:17Z
+approved: 2026-07-11T20:31:17Z
+---
+
+# Requirements: Immutable Quote System
+
+## Intent Overview
+
+Build a superior Immutable Quote System for a B2B Magento 2 platform (Logiscenter
+technical test). Sales representatives compose quotes with negotiated prices that
+customers can view, activate, and check out — but never modify.
+
+The chosen approach (see `/APPROACH.md`) models the immutable quote as a **Sales
+Proposal aggregate** (data-model Option C): an independent domain with its own tables,
+repository, and lifecycle state machine, materialized into a native Magento quote only
+at customer activation. A single `CartLockGuard` enforces immutability through
+checkout. This consolidates 6–8 legacy micro-tables (immutability, expiration, T&C,
+customer PO reference, custom fees, item sorting) into one aggregate — the answer to
+the test's critical micro-table architecture problem.
+
+Source documents: `TECHNICAL_TEST.md` (problem statement), `APPROACH.md` (blueprint).
+Domain-expert verification (magento-orchestrator, 2026-07-11) informed FR-6, FR-7,
+FR-8, FR-11, FR-13 and the currency/tax decisions below.
+
+## Business Goals
+
+| Goal | Success Metric | Priority |
+|------|----------------|----------|
+| Price integrity for negotiated quotes | Zero modification paths on immutable quotes across covered seams; negotiated price survives `collectTotals()` and order conversion exactly | Must |
+| Address micro-table proliferation | 8–10 auxiliary tables + JOIN fan-out collapse to 2 tables; proposal load = 2 queries | Must |
+| Full API-first management | Complete CRUD + lifecycle REST API, 2 auth planes, SearchCriteria support | Must |
+| Audit compliance | Every state change and blocked attempt logged (who/what/when/IP/result) | Must |
+| Customer multi-quote UX | Customer can list, view, switch between, and check out multiple quotes | Must |
+
+---
+
+## Functional Requirements
+
+### FR-1: Create Proposal (Sales Plane)
+- **Description**: Sales plane (admin token / OAuth integration) creates a proposal in
+  `draft` status for a registered customer, scoped to one store, with: name,
+  optional customer reference (PO), optional `expires_at`, custom fees, and a
+  `currency_code` snapshot of the website base currency at creation time.
+- **Acceptance Criteria**: POST `/V1/sales-proposals` returns 200 with proposal ID and
+  status `draft`; `created_by_id`/`created_by_type` recorded; validation errors return
+  400 with machine-readable `error_code` (unknown customer, expiry in past, negative fee).
+- **Priority**: Must
+
+### FR-2: Manage Proposal Items (Draft Only)
+- **Description**: Items are added/updated/removed by SKU with qty, negotiated unit
+  price (website base currency), and sort order — allowed **only** in `draft` status.
+  v1 supports simple products only.
+- **Acceptance Criteria**: POST `/V1/sales-proposals/:id/items` succeeds in `draft`
+  (200) and fails in any other status (409/400 with `error_code`); validation rejects
+  unknown SKU, qty ≤ 0, price < 0; non-simple product types rejected with explicit message.
+- **Priority**: Must
+
+### FR-3: Lifecycle State Machine
+- **Description**: Proposal status is a stored first-class field managed by a single
+  `StateMachine` class: `draft → open → activated → ordered`, plus `revoked` (from
+  draft/open) and `expired` (from open). Every transition dispatches a domain event and
+  writes an audit record. No other class sets the status field.
+- **Acceptance Criteria**: Each legal transition succeeds and persists; every illegal
+  transition throws `InvalidTransitionException` (unit-tested for the full matrix);
+  status never recomputed from other sources (except read-time expiry derivation, FR-10).
+- **Priority**: Must
+
+### FR-4: Full Repository Contract
+- **Description**: `ProposalRepositoryInterface` implements `get`, `getList(SearchCriteria)`,
+  `save`, `delete`, `deleteById` with filters, pagination, and sorting. Request-scope
+  identity map caches repeated `get()` and guard lookups within a request.
+- **Acceptance Criteria**: Integration tests cover CRUD and `getList` with filter
+  (customer_id, status), pagination, and sort; second `get()` for the same ID within a
+  request issues no additional query.
+- **Priority**: Must
+
+### FR-5: Customer Listing & Viewing (Customer Plane)
+- **Description**: Registered customers list and view **their own** proposals via
+  customer-token endpoints (`/mine`); ownership is validated in the service layer.
+  Guests are out of scope.
+- **Acceptance Criteria**: GET `/V1/sales-proposals/mine` returns only the caller's
+  proposals; GET `/mine/:id` for another customer's proposal returns 403/404 (no data
+  leak); API test covers cross-customer denial.
+- **Priority**: Must
+
+### FR-6: Activation & Materialization
+- **Description**: Customer enables an `open` proposal → `ProposalMaterializer` builds a
+  native Magento quote: deactivate current active cart (kept), create quote, add items
+  with negotiated prices **converted base → display currency via `PriceCurrency::convert()`
+  before `setCustomPrice()`/`setOriginalCustomPrice()`**, apply fees, link
+  `materialized_quote_id`, transition `open → activated`. Enabling constitutes T&C
+  acceptance (APPROACH §3: `terms_accepted_at` replaces the TermsAndConditions
+  micro-table): the request must carry explicit `accept_terms: true`; the service
+  records `terms_accepted_at` (UTC) before materialization and the transition stamps
+  `activated_at`. Pre-flight checks: proposal
+  `currency_code` matches the website's current base currency (refuse with clear error
+  otherwise); all SKUs salable in requested qty (block activation with actionable
+  message otherwise — never silently reduce qty). Post-flight: collected
+  `quote.base_grand_total` equals proposal `grand_total` or the whole operation aborts.
+  Re-enable is idempotent (switches the already-materialized cart back to active).
+- **Acceptance Criteria**: Integration test with differing display currency proves
+  `quote_item.base_price` equals the negotiated base price and `quote.base_grand_total`
+  equals proposal total after full `collectTotals()`; activation with out-of-stock SKU
+  is blocked, audited, and dispatches an event; total mismatch rolls back (no
+  half-materialized quote, no status change); double-enable creates no second quote.
+- **Priority**: Must
+
+### FR-7: Modification Prevention (CartLockGuard)
+- **Description**: One `CartLockGuard::assertMutable(quote, operation)` service is the
+  only place deciding lock state (lookup by `materialized_quote_id`, request-cached).
+  It throws `ProposalLockedException` with a context-aware, actionable message.
+  Enforcement seams (each plugin ≤3 lines, delegating to the guard):
+  - `CartItemRepositoryInterface::save/deleteById` (items/qty — also load-bearing for
+    price integrity: core `Updater` silently wipes `custom_price` on qty updates)
+  - `CouponManagementInterface::set/remove`
+  - `BillingAddressManagementInterface::assign`
+  - `ShippingInformationManagementInterface::saveAddressInformation`
+  - `Quote::merge()` plugin **and** `load_customer_quote_before` observer (login-time
+    guest-cart merge bypass)
+  - Admin "Create New Order" seam (`AdminOrder\Create` path) — block mutation of a
+    customer's locked active quote
+  Payment operations are never intercepted (checkout must complete).
+  **Documented out of scope**: GraphQL cart mutations and Multishipping (known
+  bypasses, extension path described in ARCHITECTURE.md).
+- **Acceptance Criteria**: Integration tests prove each covered seam throws
+  `ProposalLockedException` on a materialized quote and passes on a normal quote;
+  login with a guest cart does not merge into a locked quote; blocked attempts are
+  audited (FR-15) and dispatch `salesproposal_modification_blocked`.
+- **Priority**: Must
+
+### FR-8: Cart Price Rule Exclusion
+- **Description**: Materialized proposal quotes are excluded from cart price rule
+  (SalesRule) evaluation — automatic rules must not stack on negotiated prices
+  (coupons are already guard-blocked).
+- **Acceptance Criteria**: Integration test: with an active site-wide cart rule, a
+  materialized quote's totals show no discount and equal the proposal total; a regular
+  cart still receives the discount.
+- **Priority**: Must
+
+### FR-9: Checkout & Order Conversion
+- **Description**: Customer completes standard checkout on the locked cart (addresses/
+  shipping presented from fixed data). On order placement an observer transitions the
+  proposal `activated → ordered`, stores `order_id`; the lock releases naturally (quote
+  becomes inactive).
+- **Acceptance Criteria**: Integration test places an order from a materialized quote:
+  order totals match the proposal, proposal status becomes `ordered` with `order_id`
+  set, and `salesproposal_ordered` is dispatched.
+- **Priority**: Must
+
+### FR-10: Expiration
+- **Description**: Cron transitions `open → expired` past `expires_at` (stored/compared
+  in UTC, rendered in store timezone). Expiry is additionally derived at read time so
+  display and guard decisions never lag the cron; an expired proposal cannot be enabled.
+- **Acceptance Criteria**: Cron run flips overdue proposals and dispatches
+  `salesproposal_expired`; enabling a proposal whose `expires_at` passed (even before
+  cron ran) is rejected with an actionable error; unit tests cover the boundary
+  (exactly-now, timezone).
+- **Priority**: Must
+
+### FR-11: Taxable Custom Fees
+- **Description**: Proposal fees (label + fixed amount + tax class) are applied via a
+  custom totals collector registered **before tax** (sort order between subtotal and
+  tax), exposing fees as associated taxables consumed by `CommonTaxCollector`
+  (WEEE-style mechanism), so fees are taxed and survive to order/invoice.
+- **Acceptance Criteria**: Integration test with a taxable fee: quote and order show
+  fee amount + correct tax per the fee's tax class; fee appears on the order totals;
+  proposal `grand_total` verification (FR-6) accounts for fee tax.
+- **Priority**: Must
+
+### FR-12: REST API Surface
+- **Description**: Two auth planes.
+  Sales plane (granular ACL under umbrella resource `Vendor_SalesProposal::proposal`
+  with children `::create`, `::manage_items`, `::revoke`, `::view_all`):
+  `POST /V1/sales-proposals` · `POST /V1/sales-proposals/:id/items` ·
+  `POST /V1/sales-proposals/:id/open` · `GET /V1/sales-proposals/:id` ·
+  `GET /V1/sales-proposals?searchCriteria=` · `GET /V1/customers/:customerId/sales-proposals` ·
+  `DELETE /V1/sales-proposals/:id` (revoke).
+  Customer plane (`self` resource + service-layer ownership check):
+  `GET /V1/sales-proposals/mine` · `GET /V1/sales-proposals/mine/:id` ·
+  `POST /V1/sales-proposals/mine/:id/enable` (body `accept_terms: true` required —
+  otherwise 400 `terms_not_accepted`, materializer never invoked).
+  `webapi.xml` and `acl.xml` live in the **Api module** (MSI precedent). Input
+  validation at the service layer; errors carry HTTP-correct status + `error_code`.
+- **Acceptance Criteria**: API tests per endpoint: happy path, 401 (no token),
+  403 (missing ACL / cross-customer), 400 (validation matrix), correct status codes.
+- **Priority**: Must (DELETE endpoint: Should)
+
+### FR-13: Rate Limiting (Native Backpressure Framework)
+- **Description**: Reuse Magento's Backpressure framework (2.4.6+) instead of a custom
+  limiter — its `SlidingWindowEnforcer` is invoked automatically by the webapi
+  `RequestValidator` on every REST call, before dispatch, for both auth planes.
+  Module provides (~150 LOC): a `RequestTypeExtractor` matching the module's service
+  contract methods (e.g. `ProposalManagementInterface::create` → typeId
+  `proposal-create`); a `LimitConfigManagerInterface` returning per-identity-type
+  limits (customer / admin / IP — integrations without a user fall back to IP) read
+  from system.xml store config (default 100 req/hour, `LimitConfig(100, 3600)`);
+  di.xml wiring into the composite extractor/config managers (Quote module's
+  `OrderLimitConfigManager` as the template); a thin plugin (~20 LOC) adding the
+  `Retry-After` header, which core does not set — implemented as an around-plugin on
+  `Magento\Webapi\Controller\Rest\RequestValidator::validate()` (the private
+  `checkBackpressure()` is not interceptable) that catches the 429 `WebapiException`
+  for the module's own typeIds and sets `Retry-After = period − (gmtTimestamp mod
+  period)` — seconds to the end of the current window slot, computed from the limit
+  config alone (no Redis read; approximation under sliding-window smoothing, noted in
+  ARCHITECTURE.md). Fail-open is built into `SlidingWindowEnforcer` (logger errors →
+  request proceeds).
+  **Deployment requirement**: Redis counter backend
+  (`backpressure/logger/type=redis` in env.php) — documented in README; without it
+  the limiter is inert (fail-open), never blocking.
+- **Acceptance Criteria**: API test: request #101 within the window returns 429 with
+  `Retry-After`; non-module routes unaffected; thresholds changeable in admin config;
+  unit tests cover extractor matching (only module typeIds returned) and per-identity
+  limit resolution; fail-open verified with unavailable logger.
+- **Priority**: Must
+
+### FR-14: Domain Events
+- **Description**: Typed payload objects (no raw arrays) for:
+  `salesproposal_created`, `salesproposal_opened`, `salesproposal_activated`,
+  `salesproposal_revoked`, `salesproposal_expired`, `salesproposal_ordered`,
+  `salesproposal_modification_blocked` (quote_id, proposal_id, operation, actor).
+- **Acceptance Criteria**: Each state machine transition and each guard block
+  dispatches its event exactly once (integration-observed); payload objects are typed
+  and documented in ARCHITECTURE.md.
+- **Priority**: Must
+
+### FR-15: Audit Trail
+- **Description**: An observer subscribed to the domain events (domain emits, audit
+  listens) writes structured JSON lines to a dedicated
+  `var/log/sales_proposal_audit.log` (PSR-3): who (`created_by_type` + id / customer id),
+  what, when (ISO 8601), IP, result. Blocked modification attempts are audited too.
+- **Acceptance Criteria**: Every legal transition, every blocked attempt, and every
+  rate-limit rejection produces one parseable JSON line with all five fields;
+  operational logging stays in a separate log file.
+- **Priority**: Must
+
+### FR-16: Hyvä Frontend
+- **Description**: `SalesProposalHyva` module (presentational only; enforcement is
+  server-side): customer account section "My Proposals" (list with status badges,
+  detail view with locked indicators) via ViewModels; enable button = POST with
+  form_key to a `CsrfAwareActionInterface` controller delegating to shared
+  `ProposalManagement::enable`; locked-cart UX (disabled qty/remove controls, lock
+  banner linking to the proposal, minicart badge via customer-section data); guard
+  errors surface as the actionable message (JSON + `error_code` for AJAX, message
+  block for page requests). CSP-compliant (no `unsafe-inline` assumptions, Magento 2.4.4+).
+- **Acceptance Criteria**: Account section renders both proposal states; enable flow
+  activates the cart and redirects to cart/checkout; locked cart renders disabled
+  controls and the explanatory banner; checkout completes (Hyvä Checkout or Luma
+  fallback); all output escaped via `$escaper`.
+- **Priority**: Should (test-mandated but explicitly lower priority: 80/20 split)
+
+---
+
+## Non-Functional Requirements
+
+### Performance
+| Requirement | Metric | Target |
+|-------------|--------|--------|
+| Proposal load (vs 8–10 JOIN legacy pattern) | Queries per proposal read | ≤ 2 (proposal + items) |
+| Guard lock check | Queries per request | ≤ 1 (indexed by `materialized_quote_id`, request-cached) |
+| Account listing | Query plan | Index-backed (`customer_id + status`), no N+1 across page |
+| Expiration cron | Query plan | Index-backed (`expires_at + status`), batch update |
+
+### Scalability
+| Requirement | Metric | Target |
+|-------------|--------|--------|
+| Metadata consolidation | Auxiliary tables for proposal-flow features | 2 (vs 8–10 micro-tables) |
+| New metadata feature cost | Schema change | 1 column on aggregate, no new table/JOIN |
+
+### Security
+| Requirement | Standard | Notes |
+|-------------|----------|-------|
+| Sales plane auth | Admin token / OAuth integration | Granular ACL, umbrella parent `Vendor_SalesProposal::proposal` |
+| Customer plane auth | Customer token, `self` | Ownership validated in service layer, not only webapi |
+| Rate limiting | Two-tier (FR-13) | Fail-open on infrastructure errors |
+| Frontend POST | form_key + `CsrfAwareActionInterface` | Enable action |
+| CSP | Magento 2.4.4+ policy | No `unsafe-inline` in Hyvä templates |
+
+### Reliability
+| Requirement | Metric | Target |
+|-------------|--------|--------|
+| Materialization atomicity | Failure behavior | Full rollback on any step failure or total mismatch; no partial state |
+| Re-enable idempotency | Repeat enables | No duplicate quotes; deterministic active-cart switch |
+| Rate limiter failure mode | API availability | Fail-open; limiter bug never degrades non-module REST routes |
+
+### Compliance / Audit
+| Requirement | Standard | Notes |
+|-------------|----------|-------|
+| Audit trail | Structured JSON, PSR-3 | who/what/when/IP/result for every state change + blocked attempt |
+| Currency integrity | Snapshot check | `currency_code` recorded at creation; materialization refuses on base-currency drift |
+
+---
+
+## Constraints
+
+### Technical Constraints
+
+**Project-wide standards**: loaded from `.claude/CLAUDE.md` / memory-bank standards by
+the Construction Agent (strict types, PSR-12, DI, exception chaining, testing bar,
+observability) — not duplicated here.
+
+**Intent-specific constraints**:
+- Deliverable = Magento 2 modules on branch `feature/immutable-quote-system`;
+  3-module split: `SalesProposalApi` (contracts + webapi.xml + acl.xml),
+  `SalesProposal` (domain), `SalesProposalHyva` (frontend)
+- Negotiated prices defined in **website base currency**; `currency_code` stored as
+  integrity snapshot only (not a pricing input)
+- `created_by` modeled as polymorphic pair `created_by_id` + `created_by_type`
+  (admin / integration / customer)
+- Plugins must be stateless, never mutate `$subject`, never plug classes of the same
+  module; `ProposalLockedException` must extend exception types declared by the
+  plugged core methods (`LocalizedException` family) to keep `@throws` compatibility
+- Simple products only (v1); registered customers only (no guest flow)
+- GraphQL, Multishipping, B2B NegotiableQuote coexistence, customer notifications:
+  **out of scope**, documented with extension paths in ARCHITECTURE.md
+- Required deliverable docs: ARCHITECTURE.md, README.md, API_DOCUMENTATION.md,
+  IMPROVEMENTS.md — IMPROVEMENTS.md must state the v1 limits (simple products only,
+  registered customers only) with their extension paths (e.g. configurable/bundle
+  support)
+
+### Business Constraints
+- Technical test: quality over breadth; value-first build order, submittable at any cut line
+- 80% backend / 20% frontend effort split
+- Hyvä requires a license — evaluator runs the stack; Api + domain modules fully
+  testable without the frontend module
+
+---
+
+## Assumptions
+
+| Assumption | Risk if Invalid | Mitigation |
+|------------|-----------------|------------|
+| No admin UI needed — sales plane is API-only (API-first per test) | Evaluator expects admin grid | Documented in README; events/API make an admin UI a thin addition |
+| Hyvä theme available on evaluator stack | Frontend module can't be demoed | Domain + API fully functional and testable without it |
+| Negotiated price survives `collectTotals()` when set as converted display value | Silent price corruption | FR-6 integration test asserts base price after full collect; SalesRule exclusion (FR-8) |
+| Single-website deployment for the test | Multi-website currency ambiguity | `currency_code` snapshot + store scoping already handle it |
+| Evaluator on Magento 2.4.6+ (Backpressure framework, CSP, PHP 8.1+) | FR-13 engine unavailable | Stated in README requirements; fail-open means no hard failure |
+| Redis available for backpressure counter storage | Rate limiting inert (fail-open) | Documented deployment requirement in README |
+
+---
+
+## Open Questions
+
+| Question | Owner | Due Date | Resolution |
+|----------|-------|----------|------------|
+| Guard coverage scope (GraphQL/Multishipping) | User | 2026-07-11 | Resolved: out of scope, documented (CP1-A) |
+| Cart rules on materialized quotes | User | 2026-07-11 | Resolved: excluded (CP1-B) |
+| Fees taxable? | User | 2026-07-11 | Resolved: taxable, pre-tax collector (CP1-C) |
+| Currency model | User | 2026-07-11 | Resolved: base-currency pricing + snapshot column (CP1-D) |
