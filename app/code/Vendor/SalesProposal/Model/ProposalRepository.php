@@ -10,6 +10,7 @@ use Magento\Framework\Data\Collection as DataCollection;
 use Magento\Framework\Exception\CouldNotDeleteException;
 use Magento\Framework\Exception\CouldNotSaveException;
 use Magento\Framework\Exception\NoSuchEntityException;
+use Magento\Framework\ObjectManager\ResetAfterRequestInterface;
 use Vendor\SalesProposal\Model\ResourceModel\Proposal as ProposalResource;
 use Vendor\SalesProposal\Model\ResourceModel\Proposal\CollectionFactory as ProposalCollectionFactory;
 use Vendor\SalesProposal\Model\ResourceModel\ProposalItem as ProposalItemResource;
@@ -26,8 +27,12 @@ use Vendor\SalesProposalApi\Api\ProposalRepositoryInterface;
  * Identity map (ADR-005): the repository keeps two request-scope maps — proposals by entity id and
  * proposals by materialized quote id, the latter caching negative results too, because "this cart is
  * not linked to a proposal" is the answer the cart lock guard gets on almost every cart in the shop.
- * Magento DI makes this class a per-request singleton, so instance state *is* request scope: there
- * is no cross-request staleness and no cache backend to invalidate.
+ * Under php-fpm and CLI, DI makes this class a per-request singleton, so instance state *is* request
+ * scope. Long-lived runtimes — message-queue consumers, application-server mode — reuse the object
+ * manager across requests, and there the maps would outlive the request they were built for and start
+ * serving stale negotiated prices: exactly the failure ADR-005 exists to prevent. Implementing
+ * ResetAfterRequestInterface is what makes "request scope" true everywhere, not just under fpm; core's
+ * ProductRepository holds its instance caches under the same contract.
  *
  * The single invalidation rule, stated once and honored by every write path: save(), delete() and
  * deleteById() purge BOTH maps for the affected entity before they return. A stale instance is never
@@ -36,7 +41,7 @@ use Vendor\SalesProposalApi\Api\ProposalRepositoryInterface;
  * Derived money is computed here, never accepted (ADR-004): save() recomputes every item's row_total
  * and the proposal's grand_total, so a caller cannot persist a total it invented.
  */
-class ProposalRepository implements ProposalRepositoryInterface
+class ProposalRepository implements ProposalRepositoryInterface, ResetAfterRequestInterface
 {
     /**
      * Proposals already loaded in this request, keyed by entity id.
@@ -216,6 +221,24 @@ class ProposalRepository implements ProposalRepositoryInterface
     public function deleteById(int $proposalId): bool
     {
         return $this->delete($this->get($proposalId));
+    }
+
+    /**
+     * Drop the identity maps at the end of a request.
+     *
+     * Under php-fpm the process dies and the maps die with it, but a message-queue consumer or an
+     * application-server worker keeps this singleton alive across requests. Without this hook the maps
+     * would hand a second request the proposals — and the cached "not linked" answers — of the first,
+     * which is precisely the stale negotiated price ADR-005 is written to prevent. The object manager
+     * calls this on every object implementing ResetAfterRequestInterface.
+     *
+     * phpcs:disable PSR2.Methods.MethodDeclaration.Underscore
+     * The underscore is imposed by ResetAfterRequestInterface; the name is not ours to choose.
+     */
+    public function _resetState(): void
+    {
+        $this->byId = [];
+        $this->byQuoteId = [];
     }
 
     /**

@@ -28,6 +28,11 @@ depends_on: []
 - [ ] **Given** the full module codebase, **When** searched for lock-state decisions, **Then** `CartLockGuard` is the ONLY class that decides whether a quote is locked — no plugin, controller, or observer inlines the check (cross-cutting decision in one service, per project standard)
 - [ ] **Given** a `NoSuchEntityException` from the repository lookup (no proposal for the quote), **When** the guard resolves lock state, **Then** the quote is treated as mutable and the negative result is also request-cached (no repeated misses)
 
+## Acceptance Criteria (added — ADR-005, Stage 5 review of bolt 002)
+
+- [ ] **Given** the guard request-caches its lock lookups on the instance, **When** the class is reviewed, **Then** it implements `Magento\Framework\ObjectManager\ResetAfterRequestInterface` and clears that cache in `_resetState()` — DI singleton lifetime only means "per request" under php-fpm/CLI; a message-queue consumer or application-server worker reuses the object across requests and would otherwise carry a previous request's lock decisions into the next one (a cart that is no longer locked would still be refused, or worse, a locked one allowed)
+- [ ] **Given** a unit test, **When** `_resetState()` is called, **Then** the next lookup re-queries rather than serving the previous request's answer
+
 ## Technical Notes
 
 - `CartLockGuardInterface` defined in the Api/ namespace (`SalesProposalApi`), implementation in the domain module (`SalesProposal`), wired via di.xml preference

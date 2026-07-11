@@ -245,6 +245,30 @@ class ProposalRepositoryTest extends TestCase
     }
 
     /**
+     * The identity map must not outlive the request that built it.
+     *
+     * php-fpm throws the process away, but a queue consumer or an application-server worker keeps this
+     * singleton alive, and a second request would otherwise be served the first request's proposals —
+     * and its cached "this quote is not linked" answers. Both maps must be empty afterwards, which is
+     * observable as: the next lookup queries the database again.
+     */
+    public function testResetStateClearsBothIdentityMapsSoALongLivedWorkerCannotServeStaleProposals(): void
+    {
+        $this->stubRootLoad(['entity_id' => 1, 'name' => 'From the first request']);
+        $this->repository->get(1);
+        self::assertNull($this->repository->getByQuoteId(55));
+
+        $this->repository->_resetState();
+
+        // Both maps are cold again: each lookup goes back to the resource.
+        $this->proposalResource->expects(self::exactly(2))
+            ->method('load');
+
+        $this->repository->get(1);
+        $this->repository->getByQuoteId(55);
+    }
+
+    /**
      * The aggregate-destroying case, and the reason hydrateItemsIfNeverLoaded() exists.
      *
      * getList() hands back proposals with no items by design (ADR-006). Passing such a proposal to

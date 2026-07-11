@@ -50,9 +50,19 @@ in the store asks "am I linked to a proposal?" and the answer is almost always n
 Without negative caching, the guard would tax every normal checkout in the shop with
 repeated queries in order to protect the rare locked cart.
 
-Magento's DI already gives the repository per-request singleton lifetime, so instance
-state *is* request scope. There is no shared mutable state, no cross-request staleness,
-and nothing to invalidate at the end of a request.
+Magento's DI gives the repository per-request singleton lifetime, so instance state *is*
+request scope — **under php-fpm and CLI**. That premise does not hold everywhere, and
+the gap was caught during Stage 5 review: message-queue consumers and application-server
+mode keep the object manager alive across requests, and 2.4.7 only resets objects that
+implement `ResetAfterRequestInterface`. Without it, a long-lived consumer would hand the
+next request the previous one's proposals and cached "not linked" answers — the stale
+negotiated price this ADR exists to prevent, reintroduced by the very mechanism meant to
+avoid it.
+
+The repository therefore implements `ResetAfterRequestInterface::_resetState()`, clearing
+both maps. Core's `ProductRepository` holds its instance caches under exactly this
+contract. **"Request scope" is a claim a class has to earn in every runtime, not a
+property DI hands it for free.**
 
 ### Alternatives Considered
 
@@ -85,6 +95,10 @@ and nothing to invalidate at the end of a request.
   serve a stale in-request instance → mitigated structurally: the repository is the
   only persistence entry point for the aggregate (no other class touches the resource
   models), and the state machine persists through it.
+- **Any future class that caches proposal state on an instance must also implement
+  `ResetAfterRequestInterface`** — otherwise it silently breaks the request-scope
+  guarantee under queue consumers and application-server mode. This applies directly to
+  the cart lock guard (unit 004), which is specified to request-cache its lock lookups.
 
 ## Related
 
