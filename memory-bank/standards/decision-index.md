@@ -1,6 +1,6 @@
 ---
-last_updated: 2026-07-11T22:10:00Z
-total_decisions: 4
+last_updated: 2026-07-11T22:45:00Z
+total_decisions: 6
 ---
 
 # Decision Index
@@ -17,6 +17,22 @@ Use this to find relevant prior decisions when working on related features.
 ---
 
 ## Decisions
+
+### ADR-006: `getList()` returns root-level fields only — listings never hydrate items
+- **Status**: accepted
+- **Date**: 2026-07-11
+- **Bolt**: 002-proposal-domain (proposal-domain)
+- **Path**: `bolts/002-proposal-domain/adr-006-getlist-does-not-hydrate-items.md`
+- **Summary**: Listing screens render name/status/expiry/total and never line items, so hydrating items per row would be a textbook N+1. List-sourced proposals have an empty `getItems()`; fetch a single proposal for its items. If items in a list are ever genuinely needed, batch-hydrate with one `WHERE proposal_id IN (...)` query — never a loop.
+- **Read when**: Implementing or consuming `getList()` / `GET /V1/sales-proposals` / `GET /mine`; building the account-list UI; about to loop `get()` over a result page; writing API docs for list responses.
+
+### ADR-005: Request-scope identity map is the whole caching strategy; no application-level cache
+- **Status**: accepted
+- **Date**: 2026-07-11
+- **Bolt**: 002-proposal-domain (proposal-domain)
+- **Path**: `bolts/002-proposal-domain/adr-005-request-scope-identity-map-no-app-cache.md`
+- **Summary**: The guard and fee collector call `getByQuoteId()` many times per request, so the repository keeps a per-request identity map (by id and by quote id, negatives cached, purged on every write). A cross-request cache is deliberately rejected: per-customer low-rate data, and five invalidation paths whose failure mode is showing a stale negotiated price.
+- **Read when**: Tempted to add a Redis/app-level cache for proposal data; changing any repository write path (the purge rule must hold); reasoning about the guard's or fee collector's query cost; answering "why is there no cache here?".
 
 ### ADR-004: Separate webapi input DTOs — never bind `ProposalInterface` as a REST request body
 - **Status**: accepted

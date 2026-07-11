@@ -3,16 +3,28 @@ id: 002-proposal-domain
 unit: 001-proposal-domain
 intent: 001-immutable-quote-system
 type: ddd-construction-bolt
-status: planned
+status: in-progress
 stories:
   - 003-proposal-db-schema
   - 004-proposal-models-and-resources
   - 005-proposal-repository
 created: 2026-07-11T20:45:00Z
-started: null
+started: 2026-07-11T22:25:00Z
 completed: null
-current_stage: null
-stages_completed: []
+current_stage: test
+stages_completed:
+  - name: domain-model
+    completed: 2026-07-11T22:30:00Z
+    artifact: ddd-01-domain-model.md
+  - name: technical-design
+    completed: 2026-07-11T22:40:00Z
+    artifact: ddd-02-technical-design.md
+  - name: adr-analysis
+    completed: 2026-07-11T22:45:00Z
+    artifact: adr-005-request-scope-identity-map-no-app-cache.md, adr-006-getlist-does-not-hydrate-items.md
+  - name: implement
+    completed: 2026-07-12T00:05:00Z
+    artifact: app/code/Vendor/SalesProposal (schema, models, repository, 27 unit tests)
 
 requires_bolts:
   - 001-proposal-domain
@@ -20,7 +32,7 @@ enables_bolts:
   - 003-proposal-domain
   - 006-pricing-extensions
 requires_units: []
-blocks: true
+blocks: false
 
 complexity:
   avg_complexity: 2

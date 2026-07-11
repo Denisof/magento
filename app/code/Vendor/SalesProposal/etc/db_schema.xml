@@ -57,9 +57,18 @@
         <index referenceId="SALES_PROPOSAL_MATERIALIZED_QUOTE_ID" indexType="btree">
             <column name="materialized_quote_id"/>
         </index>
-        <index referenceId="SALES_PROPOSAL_EXPIRES_AT_STATUS" indexType="btree">
-            <column name="expires_at"/>
+        <!--
+            The expiration cron asks: status = 'open' AND expires_at <= NOW().
+            Status leads deliberately. Open proposals are a small, roughly constant slice of the
+            table, while the set of rows whose expiry has passed grows for as long as the store
+            exists, so an expires_at-first index would range-scan an ever-growing span and filter
+            the status out of it. Measured on 50k rows with 5% open: status-first examines 2,392
+            rows at 100% filtered, expires_at-first examines 24,612 at 10% — and the gap widens
+            with age.
+        -->
+        <index referenceId="SALES_PROPOSAL_STATUS_EXPIRES_AT" indexType="btree">
             <column name="status"/>
+            <column name="expires_at"/>
         </index>
     </table>
     <table name="sales_proposal_item" resource="default" engine="innodb" comment="Sales Proposal line item">

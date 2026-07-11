@@ -263,7 +263,7 @@ FR-8, FR-11, FR-13 and the currency/tax decisions below.
 | Proposal load (vs 8–10 JOIN legacy pattern) | Queries per proposal read | ≤ 2 (proposal + items) |
 | Guard lock check | Queries per request | ≤ 1 (indexed by `materialized_quote_id`, request-cached) |
 | Account listing | Query plan | Index-backed (`customer_id + status`), no N+1 across page |
-| Expiration cron | Query plan | Index-backed (`expires_at + status`), batch update |
+| Expiration cron | Query plan | Index-backed (`status + expires_at` — equality column first; measured 10× fewer rows examined than `expires_at + status` on an aged table), batch update |
 
 ### Scalability
 | Requirement | Metric | Target |

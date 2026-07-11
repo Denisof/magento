@@ -23,7 +23,8 @@
         "index": {
             "SALES_PROPOSAL_CUSTOMER_ID_STATUS": true,
             "SALES_PROPOSAL_MATERIALIZED_QUOTE_ID": true,
-            "SALES_PROPOSAL_EXPIRES_AT_STATUS": true
+            "SALES_PROPOSAL_EXPIRES_AT_STATUS": true,
+            "SALES_PROPOSAL_STATUS_EXPIRES_AT": true
         },
         "constraint": {
             "PRIMARY": true

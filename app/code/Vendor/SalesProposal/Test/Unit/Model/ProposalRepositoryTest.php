@@ -245,6 +245,54 @@ class ProposalRepositoryTest extends TestCase
     }
 
     /**
+     * The aggregate-destroying case, and the reason hydrateItemsIfNeverLoaded() exists.
+     *
+     * getList() hands back proposals with no items by design (ADR-006). Passing such a proposal to
+     * save() — say, to correct its name — must not diff its empty item list against the persisted
+     * rows and delete every one of them. The items are loaded from the database first, survive the
+     * save untouched, and the grand total is recomputed from them, not zeroed.
+     */
+    public function testSaveOfAListSourcedProposalDoesNotDestroyTheItemsItNeverLoaded(): void
+    {
+        $persisted = $this->makeItem(['item_id' => 21, 'qty' => 2.0, 'negotiated_price' => 10.0]);
+        $this->persistedItems = [$persisted];
+
+        // Exactly what getList() produces: a hydrated root row that was never given its items.
+        $listSourced = $this->makeProposal(['entity_id' => 7, 'name' => 'Renamed in a grid']);
+
+        $this->itemResource->expects(self::never())
+            ->method('delete');
+
+        $saved = $this->repository->save($listSourced);
+
+        self::assertSame([$persisted], $saved->getItems(), 'The persisted items must survive the save.');
+        self::assertSame(20.0, $saved->getGrandTotal(), 'The total must be recomputed from the real items.');
+    }
+
+    /**
+     * The other side of that coin: an explicitly emptied item list is an instruction, not an
+     * accident, and must still remove every item.
+     */
+    public function testSaveOfAnExplicitlyClearedItemListStillRemovesEveryItem(): void
+    {
+        $persisted = $this->makeItem(['item_id' => 22, 'qty' => 1.0, 'negotiated_price' => 5.0]);
+        $this->persistedItems = [$persisted];
+
+        $proposal = $this->makeProposal(['entity_id' => 8]);
+        $proposal->setItems([]);
+
+        $this->itemResource->expects(self::once())
+            ->method('delete')
+            ->with(self::identicalTo($persisted))
+            ->willReturn($this->itemResource);
+
+        $saved = $this->repository->save($proposal);
+
+        self::assertSame([], $saved->getItems());
+        self::assertSame(0.0, $saved->getGrandTotal());
+    }
+
+    /**
      * Save must purge both maps: the entry holding the previously loaded (now stale) instance, and
      * the cached "no proposal on this quote" answer for the quote the proposal has just been linked
      * to. Afterwards the freshly saved instance is what both maps serve.

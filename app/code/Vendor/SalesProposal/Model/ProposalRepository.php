@@ -168,6 +168,7 @@ class ProposalRepository implements ProposalRepositoryInterface
         $connection = $this->proposalResource->getConnection();
         $connection->beginTransaction();
         try {
+            $this->hydrateItemsIfNeverLoaded($proposal);
             $this->recomputeTotals($proposal);
             $this->proposalResource->save($proposal);
             $this->syncItems($proposal);
@@ -246,6 +247,38 @@ class ProposalRepository implements ProposalRepositoryInterface
         }
 
         return $items;
+    }
+
+    /**
+     * Load the persisted items onto an aggregate whose items were never hydrated.
+     *
+     * getItems() answers [] in two very different situations: the caller deliberately cleared the
+     * items, and the instance never carried them in the first place — a proposal that came from
+     * getList(), which does not hydrate items by design (ADR-006). Without this distinction, saving
+     * a list-sourced proposal after touching one field would diff an empty list against the persisted
+     * rows and delete every item it has, silently, and zero its grand total.
+     *
+     * Only the model's data key can tell the two apart: absent means "never loaded", an explicit []
+     * means "remove every item". A never-loaded aggregate is completed from the database so that a
+     * partial update cannot destroy what it never saw. Callers that really want to clear the items
+     * call setItems([]) and are honored.
+     */
+    private function hydrateItemsIfNeverLoaded(ProposalInterface $proposal): void
+    {
+        $proposalId = (int)$proposal->getEntityId();
+        if ($proposalId === 0) {
+            return;
+        }
+
+        $itemsWereLoaded = $proposal instanceof Proposal
+            ? $proposal->getData(ProposalInterface::ITEMS) !== null
+            : $proposal->getItems() !== [];
+
+        if ($itemsWereLoaded) {
+            return;
+        }
+
+        $proposal->setItems(array_values($this->loadItems($proposalId)));
     }
 
     /**
