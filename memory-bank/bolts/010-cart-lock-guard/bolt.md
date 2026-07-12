@@ -3,15 +3,15 @@ id: 010-cart-lock-guard
 unit: 004-cart-lock-guard
 intent: 001-immutable-quote-system
 type: ddd-construction-bolt
-status: planned
+status: in-progress
 stories:
   - 001-cart-lock-guard-service
   - 002-cart-item-and-coupon-seams
   - 003-blocked-attempt-events-audit
 created: 2026-07-11T20:45:00Z
-started: null
+started: 2026-07-12T23:00:00Z
 completed: null
-current_stage: null
+current_stage: domain-model
 stages_completed: []
 
 requires_bolts:

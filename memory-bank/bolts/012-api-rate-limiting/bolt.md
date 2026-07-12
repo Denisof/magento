@@ -3,16 +3,16 @@ id: 012-api-rate-limiting
 unit: 006-api-rate-limiting
 intent: 001-immutable-quote-system
 type: ddd-construction-bolt
-status: planned
+status: in-progress
 stories:
   - 001-request-type-extractor
   - 002-limit-config-manager
   - 003-backpressure-config-wiring
   - 004-retry-after-plugin
 created: 2026-07-11T20:45:00Z
-started: null
+started: 2026-07-12T23:00:00Z
 completed: null
-current_stage: null
+current_stage: domain-model
 stages_completed: []
 
 requires_bolts:

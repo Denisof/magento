@@ -3,15 +3,15 @@ id: 007-checkout-materialization
 unit: 003-checkout-materialization
 intent: 001-immutable-quote-system
 type: ddd-construction-bolt
-status: planned
+status: in-progress
 stories:
   - 001-materializer-quote-build
   - 002-activation-preflight-checks
   - 003-total-verification-rollback
 created: 2026-07-11T20:45:00Z
-started: null
+started: 2026-07-12T23:00:00Z
 completed: null
-current_stage: null
+current_stage: domain-model
 stages_completed: []
 
 requires_bolts:

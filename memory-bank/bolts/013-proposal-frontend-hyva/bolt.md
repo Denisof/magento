@@ -3,14 +3,14 @@ id: 013-proposal-frontend-hyva
 unit: 007-proposal-frontend-hyva
 intent: 001-immutable-quote-system
 type: simple-construction-bolt
-status: planned
+status: in-progress
 stories:
   - 001-hyva-module-skeleton
   - 002-my-proposals-account-section
 created: 2026-07-11T20:45:00Z
-started: null
+started: 2026-07-12T23:00:00Z
 completed: null
-current_stage: null
+current_stage: design
 stages_completed: []
 
 requires_bolts:
