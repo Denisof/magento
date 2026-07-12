@@ -27,6 +27,12 @@ depends_on: []
 - [ ] **Given** a proposal in any status other than `open` (e.g. `draft`, `revoked`, `ordered`, `expired`), **When** activation is attempted, **Then** it is refused with a domain-specific exception carrying an actionable message
 - [ ] **Given** all pre-flight checks pass (currency match, all SKUs salable in requested qty, status `open`, not expired), **When** activation runs, **Then** the checks introduce no side effects and materialization proceeds
 
+## Acceptance Criteria (added — 2026-07-12, alongside ADR-012)
+
+- [ ] **Given** a store configured with tax-INCLUSIVE catalog prices (`tax/calculation/price_includes_tax = 1`), **When** a customer tries to enable a proposal, **Then** activation is REFUSED with a clear, actionable error and nothing is materialized — the same shape as the currency-drift refusal
+- [ ] **Given** a tax-exclusive store (the supported configuration), **When** the pre-flight runs, **Then** it passes and materialization proceeds
+- [ ] **Given** the refusal, **When** its reason is read, **Then** it explains that a negotiated price in this module is an ex-tax price: in a tax-inclusive store Magento extracts tax from the entered price, so `base_subtotal` would no longer equal `Σ(custom_price × qty)` and the post-flight verification would abort every activation for a reason unrelated to the offer
+
 ## Technical Notes
 
 - Salability check via MSI `Magento\InventorySalesApi\Api\IsProductSalableForRequestedQtyInterface` per SKU + requested qty against the store's stock — do not read legacy `cataloginventory` stock item data directly

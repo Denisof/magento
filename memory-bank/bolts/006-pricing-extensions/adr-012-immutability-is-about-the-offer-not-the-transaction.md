@@ -114,6 +114,21 @@ in a design review, "stricter" is not a synonym for "safer".
   never negotiated, and a merchant waiving carriage on a negotiated order is doing something sane.
   Stated as a decision, not left as an omission.
 
+### The assumption this made explicit
+
+Verifying `base_subtotal` only works if `base_subtotal` *is* `Σ(qty × negotiated_price)` — and it is,
+**provided catalog prices are configured tax-exclusive**. `Tax\...\Subtotal::collect()` reads
+`priceIncludesTax($store)`, and in a tax-inclusive store Magento extracts the tax from the entered
+price, so the two would no longer be equal and the check would abort every activation for a reason
+that has nothing to do with the offer.
+
+A negotiated price in this module means an **ex-tax** price — the B2B norm, and what "negotiated
+prices in website base currency" has meant since CP1. That was an *unstated* assumption, and unstated
+assumptions are how both of the bugs above happened. It is now a **pre-flight refusal** in the
+materializer, standing next to the currency-drift check: a tax-inclusive store is refused at the
+door, with a reason, rather than failing obscurely at verification. Supporting such stores is an
+extension path, not a bug fix — it needs a decision about what a negotiated price *means* there.
+
 ### Risks
 
 - **A proposal in `ordered` status must not be deletable.** The order's grand total contains the fee,

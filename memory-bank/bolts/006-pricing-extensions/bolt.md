@@ -11,8 +11,14 @@ stories:
 created: 2026-07-11T20:45:00Z
 started: 2026-07-12T15:15:00Z
 completed: null
-current_stage: domain-model
-stages_completed: []
+current_stage: adr-analysis
+stages_completed:
+  - name: domain-model
+    completed: 2026-07-12T15:50:00Z
+    artifact: ddd-01-domain-model.md (+ ADR-012, which corrected FR-6/FR-7/FR-9)
+  - name: technical-design
+    completed: 2026-07-12T16:00:00Z
+    artifact: ddd-02-technical-design.md
 
 requires_bolts:
   - 002-proposal-domain

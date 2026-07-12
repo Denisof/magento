@@ -100,7 +100,17 @@ FR-8, FR-11, FR-13 and the currency/tax decisions below.
   `activated_at`. Pre-flight checks: proposal
   `currency_code` matches the website's current base currency (refuse with clear error
   otherwise); all SKUs salable in requested qty (block activation with actionable
-  message otherwise — never silently reduce qty).
+  message otherwise — never silently reduce qty);
+  **store prices must be configured tax-EXCLUSIVE** (`tax/calculation/price_includes_tax = 0`,
+  read via `Magento\Tax\Model\Config::priceIncludesTax()`) — refuse activation with a clear
+  error otherwise. A negotiated price in this module means an ex-tax price, which is the B2B
+  norm and what "negotiated prices in website base currency" has meant throughout. In a
+  tax-inclusive store Magento *extracts* the tax from the entered price, so `base_subtotal`
+  would no longer equal `Σ(custom_price × qty)` and the post-flight check below would abort
+  every activation for a reason that has nothing to do with the offer. Refusing at the door,
+  next to the currency-drift check, states the limit instead of failing obscurely.
+  Supporting tax-inclusive stores is a documented extension path (IMPROVEMENTS.md): it needs a
+  decision about what a negotiated price *means* there, not just a different comparison field.
   **Post-flight (corrected 2026-07-12 — see ADR-012)**: after a full `collectTotals()`,
   `quote.base_subtotal + <fee segment base amount>` must equal the proposal's
   `grand_total`, or the whole operation aborts.
@@ -384,6 +394,7 @@ observability) — not duplicated here.
 | Hyvä theme available on evaluator stack | Frontend module can't be demoed | Domain + API fully functional and testable without it |
 | Negotiated price survives `collectTotals()` when set as converted display value | Silent price corruption | FR-6 integration test asserts base price after full collect; SalesRule exclusion (FR-8) |
 | Single-website deployment for the test | Multi-website currency ambiguity | `currency_code` snapshot + store scoping already handle it |
+| Store prices are configured **tax-exclusive** (`tax/calculation/price_includes_tax = 0`) — a negotiated price is an ex-tax price | In a tax-inclusive store Magento extracts tax from the entered price, so `base_subtotal` ≠ `Σ(custom_price × qty)` and FR-6's verification would abort every activation | **Pre-flight refusal** in the materializer with a clear error (next to the currency-drift check), so the limit is stated rather than failing obscurely; supporting tax-inclusive stores is a documented extension path |
 | Evaluator on Magento 2.4.6+ (Backpressure framework, CSP, PHP 8.1+) | FR-13 engine unavailable | Stated in README requirements; fail-open means no hard failure |
 | Redis available for backpressure counter storage | Rate limiting inert (fail-open) | Documented deployment requirement in README |
 
