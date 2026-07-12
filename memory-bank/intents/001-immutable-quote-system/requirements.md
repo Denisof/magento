@@ -100,37 +100,71 @@ FR-8, FR-11, FR-13 and the currency/tax decisions below.
   `activated_at`. Pre-flight checks: proposal
   `currency_code` matches the website's current base currency (refuse with clear error
   otherwise); all SKUs salable in requested qty (block activation with actionable
-  message otherwise — never silently reduce qty). Post-flight: collected
-  `quote.base_grand_total` equals proposal `grand_total` or the whole operation aborts.
+  message otherwise — never silently reduce qty).
+  **Post-flight (corrected 2026-07-12 — see ADR-012)**: after a full `collectTotals()`,
+  `quote.base_subtotal + <fee segment base amount>` must equal the proposal's
+  `grand_total`, or the whole operation aborts.
+  It is deliberately **not** compared against `quote.base_grand_total`. The proposal's
+  `grand_total` is `Σ(qty × negotiated_price) + Σ(fees)` — base currency, **pre-tax, and
+  without shipping** — because tax depends on the shipping address and shipping on the
+  chosen carrier, neither of which exists when an offer is composed. `base_grand_total`
+  additionally contains tax and shipping, so the original comparison could only ever have
+  held in an untaxed store with no carriage: in any real store **every activation would
+  have aborted and no customer could accept an offer**. The verification pins the
+  *negotiated* money, which is the money the module exists to protect; tax and shipping
+  are Magento's to add on top.
   Re-enable is idempotent (switches the already-materialized cart back to active).
 - **Acceptance Criteria**: Integration test with differing display currency proves
-  `quote_item.base_price` equals the negotiated base price and `quote.base_grand_total`
-  equals proposal total after full `collectTotals()`; activation with out-of-stock SKU
-  is blocked, audited, and dispatches an event; total mismatch rolls back (no
-  half-materialized quote, no status change); double-enable creates no second quote.
+  `quote_item.base_price` equals the negotiated base price and that
+  `quote.base_subtotal + fee segment` equals the proposal total after full
+  `collectTotals()` — **including in a store with tax configured and a shipping method
+  selected**, where `base_grand_total` legitimately exceeds the proposal total; activation
+  with out-of-stock SKU is blocked, audited, and dispatches an event; a negotiated-total
+  mismatch rolls back (no half-materialized quote, no status change); double-enable
+  creates no second quote.
 - **Priority**: Must
 
 ### FR-7: Modification Prevention (CartLockGuard)
 - **Description**: One `CartLockGuard::assertMutable(quote, operation)` service is the
   only place deciding lock state (lookup by `materialized_quote_id`, request-cached).
   It throws `ProposalLockedException` with a context-aware, actionable message.
-  Enforcement seams (each plugin ≤3 lines, delegating to the guard):
+
+  **The rule (corrected 2026-07-12 — see ADR-012): immutability is about the OFFER, not
+  about the TRANSACTION.** The guard blocks what would change what was negotiated; it must
+  not block what the customer needs in order to *pay* for it.
+
+  Enforcement seams — **blocked** (each plugin ≤3 lines, delegating to the guard):
   - `CartItemRepositoryInterface::save/deleteById` (items/qty — also load-bearing for
     price integrity: core `Updater` silently wipes `custom_price` on qty updates)
   - `CouponManagementInterface::set/remove`
-  - `BillingAddressManagementInterface::assign`
-  - `ShippingInformationManagementInterface::saveAddressInformation`
   - `Quote::merge()` plugin **and** `load_customer_quote_before` observer (login-time
     guest-cart merge bypass)
   - Admin "Create New Order" seam (`AdminOrder\Create` path) — block mutation of a
     customer's locked active quote
-  Payment operations are never intercepted (checkout must complete).
+
+  Explicitly **allowed** (previously listed as blocked, which made checkout impossible):
+  - `ShippingInformationManagementInterface::saveAddressInformation` — this is the
+    checkout shipping step (`POST /V1/carts/mine/shipping-information`). Blocking it
+    means the customer cannot enter a shipping address or choose a carrier, so the
+    locked cart could never be paid for and FR-9 ("customer completes standard
+    checkout") would be unachievable.
+  - `BillingAddressManagementInterface::assign` — the payment step, for the same reason.
+  - Payment operations — never intercepted (as before).
+
+  Neither allowed operation can touch a negotiated price: item prices are pinned by
+  `setCustomPrice()` and defended by the item-repository seam. Shipping and billing
+  addresses move only tax (statutory) and carriage (chosen by the customer) — both of
+  which sit outside the proposal's `grand_total` by definition (FR-6).
+
   **Documented out of scope**: GraphQL cart mutations and Multishipping (known
   bypasses, extension path described in ARCHITECTURE.md).
-- **Acceptance Criteria**: Integration tests prove each covered seam throws
+- **Acceptance Criteria**: Integration tests prove each **blocked** seam throws
   `ProposalLockedException` on a materialized quote and passes on a normal quote;
-  login with a guest cart does not merge into a locked quote; blocked attempts are
-  audited (FR-15) and dispatch `salesproposal_modification_blocked`.
+  **and that a customer CAN save shipping information, choose a carrier, assign a billing
+  address and place the order on a locked quote** — a checkout that cannot complete is a
+  failure of this FR, not a success; login with a guest cart does not merge into a locked
+  quote; blocked attempts are audited (FR-15) and dispatch
+  `salesproposal_modification_blocked`.
 - **Priority**: Must
 
 ### FR-8: Cart Price Rule Exclusion
@@ -143,13 +177,25 @@ FR-8, FR-11, FR-13 and the currency/tax decisions below.
 - **Priority**: Must
 
 ### FR-9: Checkout & Order Conversion
-- **Description**: Customer completes standard checkout on the locked cart (addresses/
-  shipping presented from fixed data). On order placement an observer transitions the
-  proposal `activated → ordered`, stores `order_id`; the lock releases naturally (quote
-  becomes inactive).
-- **Acceptance Criteria**: Integration test places an order from a materialized quote:
-  order totals match the proposal, proposal status becomes `ordered` with `order_id`
-  set, and `salesproposal_ordered` is dispatched.
+- **Description**: Customer completes **standard, unmodified** Magento checkout on the
+  locked cart: they choose a shipping address and carrier and a billing address and pay,
+  exactly as on any cart (corrected 2026-07-12, ADR-012 — the earlier "addresses/shipping
+  presented from fixed data" is dropped: the proposal carries no addresses, and the guard
+  no longer blocks the checkout steps). The items and their negotiated prices are what is
+  fixed. On order placement an observer transitions the proposal `activated → ordered`,
+  stores `order_id`; the lock releases naturally (quote becomes inactive).
+  The fee reaches the order without a single new column on a core table: it is summed into
+  `quote.base_grand_total`, which `fieldset.xml` copies quote → order, and the fee *line*
+  is rendered from the proposal itself via the `order_id` linkage the module already owns.
+  Consequently a proposal in `ordered` status **cannot be deleted** — the order's total
+  would keep a fee its display could no longer explain.
+- **Acceptance Criteria**: Integration test places an order from a materialized quote
+  **through the real checkout path** (save shipping information, select a carrier, assign
+  billing, place order) in a store **with tax configured**: the order's `base_subtotal`
+  plus the fee equals the proposal total, `base_grand_total` additionally contains tax and
+  shipping, the proposal becomes `ordered` with `order_id` set, `salesproposal_ordered` is
+  dispatched, and the fee line renders on the order; deleting an `ordered` proposal is
+  refused.
 - **Priority**: Must
 
 ### FR-10: Expiration

@@ -27,6 +27,12 @@ depends_on: [001-materializer-quote-build]
 - [ ] **Given** verification fails, **When** the rollback completes, **Then** the customer's previously active cart is left usable (activation failure does not strand the customer without a cart) and the caller receives a domain-specific exception with an actionable message
 - [ ] **Given** verification passes, **When** the transaction commits, **Then** an integration test with differing display currency proves `quote.base_grand_total` equals the proposal total after full `collectTotals()` (base-currency comparison, immune to display-currency rounding)
 
+## Acceptance Criteria (CORRECTED — ADR-012, 2026-07-12)
+
+- [ ] **Given** a materialized quote in a store **with tax configured and a shipping method selected**, **When** the post-flight verification runs, **Then** it compares `quote.base_subtotal + <fee segment base amount>` against the proposal's `grand_total` — **NOT** `quote.base_grand_total`, which additionally carries tax and shipping and would abort every activation in any real store
+- [ ] **Given** that same quote, **When** `base_grand_total` is inspected, **Then** it legitimately EXCEEDS the proposal total by exactly the tax and shipping — and the activation still succeeds
+- [ ] **Given** a wiped `custom_price`, a stacked cart-rule discount, or a fee that failed to collect, **When** verification runs, **Then** it still fails and rolls back — the corrected formula catches every failure the original was written to catch, because all of them move `subtotal + fees`
+
 ## Technical Notes
 
 - Verification compares in **base** currency: proposal `grand_total` is fee-inclusive (fees + fee tax collected by the unit 005 pre-tax collector per FR-11) vs `quote.base_grand_total` after a genuine full `collectTotals()` — never a re-implemented total

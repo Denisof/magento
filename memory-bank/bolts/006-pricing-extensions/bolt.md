@@ -3,15 +3,15 @@ id: 006-pricing-extensions
 unit: 005-pricing-extensions
 intent: 001-immutable-quote-system
 type: ddd-construction-bolt
-status: planned
+status: in-progress
 stories:
   - 001-custom-fee-totals-collector
   - 002-fee-tax-integration
   - 003-salesrule-exclusion
 created: 2026-07-11T20:45:00Z
-started: null
+started: 2026-07-12T15:15:00Z
 completed: null
-current_stage: null
+current_stage: domain-model
 stages_completed: []
 
 requires_bolts:

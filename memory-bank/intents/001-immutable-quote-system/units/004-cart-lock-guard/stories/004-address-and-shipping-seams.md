@@ -27,6 +27,21 @@ depends_on: [001-cart-lock-guard-service]
 - [ ] **Given** a materialized (locked) quote proceeding through checkout, **When** payment-information and order-placement operations run, **Then** no guard interception occurs on the payment path — checkout completes (payment operations are NEVER intercepted, per FR-7)
 - [ ] **Given** a blocked attempt on either seam, **When** the guard throws, **Then** the block is audited and `salesproposal_modification_blocked` is dispatched via the story 003 wiring
 
+## SCOPE REVERSED (ADR-012, 2026-07-12) — these seams are ALLOWED, not blocked
+
+The original scope blocked `ShippingInformationManagementInterface::saveAddressInformation` and
+`BillingAddressManagementInterface::assign`. Those ARE the checkout: the first backs
+`POST /V1/carts/mine/shipping-information` (shipping address + carrier), the second the payment step.
+Blocking them means the customer accepts the offer and can never pay for it — FR-9 becomes
+unachievable and the lock prevents the purchase it exists to enable.
+
+**Immutability is about the offer, not the transaction.** This story's deliverable is therefore the
+opposite of what it said:
+
+- [ ] **Given** a materialized (locked) quote, **When** the customer saves shipping information, selects a carrier, assigns a billing address and places the order, **Then** every step SUCCEEDS — a checkout that cannot complete is a failure of FR-7, not a success
+- [ ] **Given** those same operations, **When** they run, **Then** no negotiated price changes: `quote_item.base_price` is unchanged after each step (custom_price survives address and carrier selection)
+- [ ] **Given** the guard, **When** its seam list is reviewed, **Then** it blocks only what changes the OFFER (items/qty, coupons, cart merge, admin item edits) — the address and payment seams are deliberately absent, and this story's tests are what stop them being "hardened" back in
+
 ## Technical Notes
 
 - Each plugin is stateless, ≤3 lines, delegating to `CartLockGuard::assertMutable($quote, $operation)` with a seam-specific operation label — no inlined lock decision

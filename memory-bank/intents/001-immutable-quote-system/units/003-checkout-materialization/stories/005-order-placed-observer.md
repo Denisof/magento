@@ -27,6 +27,11 @@ depends_on: []
 - [ ] **Given** an order is placed from a regular (non-materialized) quote, **When** the observer fires, **Then** it identifies the quote as unlinked (no proposal with that `materialized_quote_id`) and does nothing — zero side effects on normal checkout
 - [ ] **Given** the observer handles a materialized quote's order, **When** the event payload is dispatched, **Then** `salesproposal_ordered` carries a typed payload object (no raw arrays) per FR-14, exactly once
 
+## Acceptance Criteria (added — ADR-012)
+
+- [ ] **Given** a proposal in `ordered` status, **When** `ProposalRepository::delete()` or `deleteById()` is called, **Then** it is REFUSED. The order's grand total contains the proposal's fee, and the fee LINE on the order is rendered from the proposal via the `order_id` linkage (no column was added to `sales_order` — ADR-002/ADR-012). Delete the proposal and the order keeps a charge its display can no longer explain.
+- [ ] **Given** an order placed from a materialized quote in a store with tax, **When** the order totals are inspected, **Then** `base_subtotal + fee` equals the proposal total and `base_grand_total` additionally carries tax and shipping — the fee reached the order through `fieldset.xml`'s quote → order copy of `base_grand_total`, with no core-table change
+
 ## Technical Notes
 
 - Observe `checkout_submit_all_after` or `sales_order_place_after` (per unit brief); the observer must resolve the proposal by the quote's ID against `materialized_quote_id` — indexed, request-cached lookup consistent with the guard's lookup path

@@ -1,6 +1,6 @@
 ---
-last_updated: 2026-07-12T09:35:00Z
-total_decisions: 11
+last_updated: 2026-07-12T15:45:00Z
+total_decisions: 12
 ---
 
 # Decision Index
@@ -17,6 +17,14 @@ Use this to find relevant prior decisions when working on related features.
 ---
 
 ## Decisions
+
+### ADR-012: Immutability is about the offer, not the transaction — and the verification pins the negotiated money
+- **Status**: accepted
+- **Date**: 2026-07-12
+- **Bolt**: 006-pricing-extensions (pricing-extensions)
+- **Path**: `bolts/006-pricing-extensions/adr-012-immutability-is-about-the-offer-not-the-transaction.md`
+- **Summary**: Two approved requirements would each have been fatal. FR-6 compared `quote.base_grand_total` (which carries tax and shipping) against the proposal total (which cannot, because tax needs an address that does not exist when an offer is written) — in any real store **every activation would have aborted**. And FR-7 blocked the two seams that ARE the checkout, so a customer could accept an offer and never pay for it. The verification now pins `base_subtotal + fees`; the guard blocks what changes the OFFER and allows what completes the PURCHASE. No schema change: the fee reaches the order through the quote's grand total, and its line is rendered from the proposal via the order_id linkage we already own.
+- **Read when**: Writing the materializer's post-flight verification (bolt 007); choosing the cart lock guard's seams (bolts 010/011); tempted to "harden" the guard by blocking addresses, or to verify the whole grand total because it sounds stricter; wondering why the customer's final bill exceeds the proposal total; adding a column to a core table for the fee (you do not need one); deleting a proposal that has an order (you may not).
 
 ### ADR-011: Domain exceptions carry an error code; HTTP status is decided at the edge
 - **Status**: accepted
