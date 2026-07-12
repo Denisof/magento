@@ -278,6 +278,15 @@ class ProposalManagement implements ProposalManagementInterface
         );
     }
 
+    /**
+     * Refuse to change a proposal that is no longer a draft, and write the refusal down.
+     *
+     * Immutability begins at `open`: once the offer has been sent to the customer, its contents are
+     * fixed. That is the whole point of the module, and the reason the required POST .../items endpoint
+     * is not a contradiction.
+     *
+     * @throws ProposalStateConflictException
+     */
     private function assertDraft(ProposalInterface $proposal, string $operation): void
     {
         if ($proposal->getStatus() === ProposalInterface::STATUS_DRAFT) {

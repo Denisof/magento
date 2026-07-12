@@ -161,24 +161,6 @@ class RequestValidationTest extends ManagementIntegrationTestCase
         $customerId = $this->customerIdOf();
         $before = $this->countProposalsFor($customerId);
 
-        $probe = $this->createRequest(
-            [
-                ProposalCreateRequestInterface::CUSTOMER_ID => $customerId,
-                ProposalCreateRequestInterface::STORE_ID => 1,
-            ],
-            [['label' => 'Rush handling', 'amount' => 10.0, 'taxClassId' => 987654]]
-        );
-        fwrite(STDERR, "\nPROBE fees=" . count($probe->getFees()));
-        foreach ($probe->getFees() as $fee) {
-            fwrite(STDERR, ' taxClassId=' . var_export($fee->getTaxClassId(), true));
-        }
-        try {
-            $this->objectManager->get(\Magento\Tax\Api\TaxClassRepositoryInterface::class)->get(987654);
-            fwrite(STDERR, " | repo.get(987654) RETURNED A TAX CLASS\n");
-        } catch (\Throwable $e) {
-            fwrite(STDERR, ' | repo.get(987654) threw ' . get_class($e) . "\n");
-        }
-
         $this->assertCreateFails(
             [
                 ProposalCreateRequestInterface::CUSTOMER_ID => $customerId,

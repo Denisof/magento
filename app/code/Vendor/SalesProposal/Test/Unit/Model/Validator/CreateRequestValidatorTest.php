@@ -16,6 +16,7 @@ use Magento\Store\Api\Data\StoreInterface;
 use Magento\Store\Api\StoreRepositoryInterface;
 use Magento\Tax\Api\Data\TaxClassInterface;
 use Magento\Tax\Api\TaxClassRepositoryInterface;
+use Magento\Tax\Model\ClassModel;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Vendor\SalesProposal\Model\ErrorCode;
@@ -41,6 +42,16 @@ class CreateRequestValidatorTest extends TestCase
      * The only tax class the repository knows about; every other id is a miss.
      */
     private const TAX_CLASS_ID = 2;
+
+    /**
+     * Magento's stock customer tax class. A fee taxed under it is nonsense CommonTaxCollector cannot act on.
+     */
+    private const CUSTOMER_TAX_CLASS_ID = 3;
+
+    /**
+     * "None" — the absence of a tax class, and what an untaxed fee carries. No such row exists.
+     */
+    private const TAX_CLASS_NONE = 0;
     private const UNKNOWN_TAX_CLASS_ID = 999;
 
     /**
@@ -487,13 +498,24 @@ class CreateRequestValidatorTest extends TestCase
         $taxClassRepository = $this->createMock(TaxClassRepositoryInterface::class);
         $taxClassRepository->method('get')->willReturnCallback(
             function (int $taxClassId): TaxClassInterface {
-                if ($taxClassId !== self::TAX_CLASS_ID) {
+                // A stock Magento install has exactly these two, and no row with class_id 0.
+                $classes = [
+                    self::TAX_CLASS_ID => ['Taxable Goods', ClassModel::TAX_CLASS_TYPE_PRODUCT],
+                    self::CUSTOMER_TAX_CLASS_ID => ['Retail Customer', ClassModel::TAX_CLASS_TYPE_CUSTOMER],
+                ];
+
+                if (!isset($classes[$taxClassId])) {
                     throw new NoSuchEntityException(
                         __('No such entity with class_id = %1', $taxClassId)
                     );
                 }
 
-                return $this->createMock(TaxClassInterface::class);
+                [$name, $type] = $classes[$taxClassId];
+                $taxClass = $this->createMock(TaxClassInterface::class);
+                $taxClass->method('getClassName')->willReturn($name);
+                $taxClass->method('getClassType')->willReturn($type);
+
+                return $taxClass;
             }
         );
 
@@ -537,5 +559,52 @@ class CreateRequestValidatorTest extends TestCase
         $request->setFees($fees);
 
         return $request;
+    }
+
+    /**
+     * An untaxed fee must remain expressible.
+     *
+     * Zero is Magento's "None": the absence of a tax class, not a reference to one, and there is
+     * deliberately no row with class_id 0 to find. A validator that looks it up rejects the waived
+     * pallet deposit and the untaxed handling charge — ordinary negotiated outcomes — and rejects Fee's
+     * own default while it is at it. The first version of this rule did exactly that, and only a test
+     * against the real tax table caught it.
+     */
+    public function testAFeeWithNoTaxClassAtAllIsAccepted(): void
+    {
+        $this->givenStore(self::WEBSITE_ID);
+        $this->givenCustomer(self::WEBSITE_ID);
+
+        // Nothing to assert but the absence of a refusal: the fee is untaxed, and that is legal. If the
+        // validator ever looks class 0 up, the repository misses and this throws.
+        $this->validator->validate(
+            $this->request('2026-12-31 00:00:00', [new Fee('Pallet deposit', 25.0, self::TAX_CLASS_NONE)])
+        );
+
+        self::assertTrue(true, 'An untaxed fee is accepted.');
+    }
+
+    /**
+     * A fee must be taxed under a product class, not a customer one.
+     *
+     * Magento's tax classes come in two kinds and both are just integers, so handing over the customer
+     * class (id 3 in a stock install) where a product class belongs is a one-character mistake. Accepted
+     * quietly, it would surface as a fee Magento cannot tax — on a proposal a customer is trying to
+     * accept.
+     */
+    public function testAFeeTaxedUnderACustomerClassIsRejected(): void
+    {
+        $this->givenStore(self::WEBSITE_ID);
+        $this->givenCustomer(self::WEBSITE_ID);
+
+        try {
+            $this->validator->validate(
+                $this->request('2026-12-31 00:00:00', [new Fee('Handling', 10.0, self::CUSTOMER_TAX_CLASS_ID)])
+            );
+            self::fail('A fee taxed under a customer tax class must be refused.');
+        } catch (ProposalValidationException $rejection) {
+            self::assertSame(ErrorCode::FEE_TAX_CLASS_NOT_FOUND, $rejection->getErrorCode());
+            self::assertStringContainsString('product tax class', $rejection->getMessage());
+        }
     }
 }

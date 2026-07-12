@@ -11,6 +11,7 @@ use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\Framework\Stdlib\DateTime\DateTime;
 use Magento\Store\Api\Data\StoreInterface;
 use Magento\Store\Api\StoreRepositoryInterface;
+use Magento\Tax\Model\ClassModel;
 use Magento\Tax\Api\TaxClassRepositoryInterface;
 use Vendor\SalesProposal\Model\ErrorCode;
 use Vendor\SalesProposalApi\Api\Data\ProposalCreateRequestInterface;
@@ -27,7 +28,7 @@ use Vendor\SalesProposalApi\Api\Exception\ProposalValidationException;
  *   4. customer_reference fits the column   -> customer_reference_too_long
  *   5. expires_at is strictly in the future (UTC)  -> expiry_in_past
  *   6. every fee amount is >= 0            -> fee_negative
- *   7. every fee's tax class exists         -> fee_tax_class_not_found
+ *   7. every fee's tax class is usable      -> fee_tax_class_not_found
  *
  * The order is part of the contract, not an accident of the code: a caller fixing errors one at a time
  * must not see them reshuffle between attempts. The store is checked first because rule 3 needs its
@@ -46,6 +47,12 @@ class CreateRequestValidator
      * clean 400 rather than a driver exception surfacing as a 500.
      */
     private const CUSTOMER_REFERENCE_MAX_LENGTH = 255;
+
+    /**
+     * Magento's "None" tax class. There is no such row in tax_class, on purpose: zero is the absence of
+     * a class, not a reference to one, and it is what an untaxed fee carries.
+     */
+    private const TAX_CLASS_NONE = 0;
 
     /**
      * @param StoreRepositoryInterface $storeRepository
@@ -74,7 +81,7 @@ class CreateRequestValidator
         $this->assertCustomerReferenceFits($request);
         $this->assertExpiryIsInTheFuture($request->getExpiresAt());
         $this->assertFeesAreNotNegative($request);
-        $this->assertFeeTaxClassesExist($request);
+        $this->assertFeeTaxClassesAreUsable($request);
     }
 
     /**
@@ -194,27 +201,52 @@ class CreateRequestValidator
     }
 
     /**
-     * Refuse a fee whose tax class does not exist.
+     * Refuse a fee whose tax class does not exist, or is not a class a fee can be taxed under.
      *
      * The tax class is not decoration: unit 005's totals collector hands the fee to Magento's tax
      * calculation under this class (FR-11). An id that does not exist is accepted quietly here and
-     * then surfaces, much later, as a broken total or a failed materialization on a proposal a
-     * customer is trying to accept. It is far cheaper to refuse it at the door.
+     * then surfaces, much later, as a broken total on a proposal a customer is trying to accept.
+     *
+     * Two rules, and the first is a trap worth naming. **Zero means "no tax"** — it is Magento's
+     * canonical "None", it is what Fee itself defaults to, and there is deliberately no row with
+     * class_id 0 in the tax_class table. Looking it up would reject a waived, untaxed fee: a pallet
+     * deposit, a handling charge the merchant does not tax. An untaxed fee is a normal negotiated
+     * outcome and must stay expressible, so zero short-circuits before the repository is ever asked.
+     *
+     * The second: the class must be a PRODUCT class. Magento's tax classes come in two kinds, and a
+     * fee taxed under a *customer* class (id 3, "Retail Customer", in a stock install) is nonsense
+     * that CommonTaxCollector cannot act on — an easy id to pass by accident, and a silent one.
      *
      * @throws ProposalValidationException
      */
-    private function assertFeeTaxClassesExist(ProposalCreateRequestInterface $request): void
+    private function assertFeeTaxClassesAreUsable(ProposalCreateRequestInterface $request): void
     {
         foreach ($request->getFees() as $fee) {
             $taxClassId = $fee->getTaxClassId();
 
+            if ($taxClassId === self::TAX_CLASS_NONE) {
+                continue;
+            }
+
             try {
-                $this->taxClassRepository->get($taxClassId);
+                $taxClass = $this->taxClassRepository->get($taxClassId);
             } catch (LocalizedException $e) {
                 throw new ProposalValidationException(
                     __('The fee "%1" refers to tax class "%2", which does not exist.', $fee->getLabel(), $taxClassId),
                     ErrorCode::FEE_TAX_CLASS_NOT_FOUND,
                     $e
+                );
+            }
+
+            if ($taxClass->getClassType() !== ClassModel::TAX_CLASS_TYPE_PRODUCT) {
+                throw new ProposalValidationException(
+                    __(
+                        'The fee "%1" must be taxed under a product tax class; "%2" is a %3 class.',
+                        $fee->getLabel(),
+                        $taxClass->getClassName(),
+                        $taxClass->getClassType()
+                    ),
+                    ErrorCode::FEE_TAX_CLASS_NOT_FOUND
                 );
             }
         }
