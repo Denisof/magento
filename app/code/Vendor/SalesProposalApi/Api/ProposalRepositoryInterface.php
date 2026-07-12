@@ -57,9 +57,14 @@ interface ProposalRepositoryInterface
     /**
      * Delete the given proposal.
      *
+     * Only a proposal that never left the offer stage can be deleted. One that has been materialized
+     * into a cart, or ordered, is refused — deleting it would unlock the customer's cart or strip an
+     * order of the explanation of its own total. See the implementation for the full argument.
+     *
      * @param \Vendor\SalesProposalApi\Api\Data\ProposalInterface $proposal
      * @return bool
-     * @throws \Magento\Framework\Exception\CouldNotDeleteException When deletion fails.
+     * @throws \Magento\Framework\Exception\CouldNotDeleteException When the proposal is linked to a
+     *         quote or an order, or when deletion fails.
      */
     public function delete(ProposalInterface $proposal): bool;
 
@@ -69,7 +74,8 @@ interface ProposalRepositoryInterface
      * @param int $proposalId
      * @return bool
      * @throws \Magento\Framework\Exception\NoSuchEntityException When no proposal has that identifier.
-     * @throws \Magento\Framework\Exception\CouldNotDeleteException When deletion fails.
+     * @throws \Magento\Framework\Exception\CouldNotDeleteException When the proposal is linked to a
+     *         quote or an order, or when deletion fails.
      */
     public function deleteById(int $proposalId): bool;
 
@@ -85,4 +91,22 @@ interface ProposalRepositoryInterface
      * @return \Vendor\SalesProposalApi\Api\Data\ProposalInterface|null
      */
     public function getByQuoteId(int $quoteId): ?ProposalInterface;
+
+    /**
+     * Load the proposal an order was placed from, or null when the order was not negotiated.
+     *
+     * The reverse of the linkage the state machine stamps when a proposal becomes ordered, and the
+     * single source of truth for it: the order's extension attributes, the fee-line renderer and any
+     * reporting on negotiated orders resolve the link through this method rather than reading the
+     * column. Served from the request-scope identity map on the same terms as getByQuoteId(), negative
+     * answers included — most orders in a store were never negotiated, and that answer must be cheap.
+     *
+     * The order does NOT carry a proposal column: the linkage lives on the row this module owns and
+     * travels to the order as an extension attribute (Plugin\Order\AttachProposal). No core table is
+     * touched.
+     *
+     * @param int $orderId
+     * @return \Vendor\SalesProposalApi\Api\Data\ProposalInterface|null
+     */
+    public function getByOrderId(int $orderId): ?ProposalInterface;
 }

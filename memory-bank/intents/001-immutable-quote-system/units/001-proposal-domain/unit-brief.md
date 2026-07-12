@@ -3,7 +3,7 @@ unit: 001-proposal-domain
 intent: 001-immutable-quote-system
 unit_type: module
 phase: inception
-status: complete
+status: in-progress
 created: '2026-07-11T20:35:00Z'
 updated: '2026-07-11T20:35:00Z'
 ---
@@ -79,8 +79,8 @@ expiration cron. Every other unit builds on this one.
 
 | Metric | Count |
 |--------|-------|
-| Total Stories | 9 |
-| Must Have | 9 |
+| Total Stories | 10 |
+| Must Have | 10 |
 | Should Have | 0 |
 | Could Have | 0 |
 
@@ -97,6 +97,7 @@ expiration cron. Every other unit builds on this one.
 | 007-domain-events | Typed payloads + dispatch | module | Must | Planned |
 | 008-audit-trail-observer | JSON audit log observer | module | Must | Planned |
 | 009-expiration-cron | Cron + read-time expiry derivation | cron | Must | Planned |
+| 010-linkage-integrity | order_id index, getByOrderId, conditional delete + quote cascade, order reference | module | Must | Planned |
 
 ---
 
@@ -176,6 +177,7 @@ PSR-3 dedicated audit logger via virtualType handler; `store_id` scoping.
 | 001-proposal-domain | ddd | 001, 002 | Skeletons + wiring |
 | 002-proposal-domain | ddd | 003, 004, 005 | Schema + persistence |
 | 003-proposal-domain | ddd | 006, 007, 008, 009 | Lifecycle + observability |
+| 015-proposal-domain | ddd | 010 | Linkage integrity (replan — ADR-013) |
 
 ---
 

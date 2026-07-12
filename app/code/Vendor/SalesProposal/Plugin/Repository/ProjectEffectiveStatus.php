@@ -64,6 +64,24 @@ class ProjectEffectiveStatus
     }
 
     /**
+     * The order view reads its proposal through this one, and an offer that expired before the customer
+     * ordered must not be shown to a sales rep as still open.
+     *
+     * Its existence is the point made above, tested: a read method was added to the repository and this
+     * plugin covered it without anyone having to remember to project.
+     *
+     * @param ProposalRepositoryInterface $subject
+     * @param ProposalInterface|null $proposal
+     * @return ProposalInterface|null
+     */
+    public function afterGetByOrderId(
+        ProposalRepositoryInterface $subject,
+        ?ProposalInterface $proposal
+    ): ?ProposalInterface {
+        return $proposal === null ? null : $this->projector->project($proposal);
+    }
+
+    /**
      * @param ProposalRepositoryInterface $subject
      * @param ProposalSearchResultsInterface $searchResults
      * @return ProposalSearchResultsInterface

@@ -58,6 +58,18 @@
             <column name="materialized_quote_id"/>
         </index>
         <!--
+            The reverse linkage, order -> proposal, is a lookup pattern exactly like the quote one and
+            was shipped without an index: every order read asking "was this order negotiated?" scanned
+            the whole table. It is asked on order view, on every row of the admin order grid, and by the
+            fee-line renderer, so an unindexed column here is a full scan per order — the very thing the
+            performance standard forbids ("every query pattern used by the module must be backed by an
+            index"). Same shape as the quote index, and no foreign key into sales_order: the linkage is
+            ours to hold, not core's to enforce.
+        -->
+        <index referenceId="SALES_PROPOSAL_ORDER_ID" indexType="btree">
+            <column name="order_id"/>
+        </index>
+        <!--
             The expiration cron asks: status = 'open' AND expires_at <= NOW().
             Status leads deliberately. Open proposals are a small, roughly constant slice of the
             table, while the set of rows whose expiry has passed grows for as long as the store

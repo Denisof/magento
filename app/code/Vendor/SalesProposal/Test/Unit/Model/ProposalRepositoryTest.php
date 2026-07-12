@@ -13,6 +13,8 @@ use Magento\Framework\Exception\CouldNotDeleteException;
 use Magento\Framework\Exception\CouldNotSaveException;
 use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\Framework\Model\AbstractModel;
+use Magento\Quote\Api\CartRepositoryInterface;
+use Magento\Quote\Api\Data\CartInterface;
 use Magento\Framework\Model\Context;
 use Magento\Framework\Registry;
 use Magento\Framework\Serialize\Serializer\Json;
@@ -78,6 +80,11 @@ class ProposalRepositoryTest extends TestCase
     private AdapterInterface $connection;
 
     /**
+     * @var CartRepositoryInterface&MockObject
+     */
+    private CartRepositoryInterface $cartRepository;
+
+    /**
      * The proposal row the stubbed resource "finds", or null when no row matches.
      *
      * @var array<string, mixed>|null
@@ -115,6 +122,7 @@ class ProposalRepositoryTest extends TestCase
         $this->collectionProcessor = $this->createMock(CollectionProcessorInterface::class);
         $this->searchResultsFactory = $this->createMock(ProposalSearchResultsInterfaceFactory::class);
         $this->connection = $this->createMock(AdapterInterface::class);
+        $this->cartRepository = $this->createMock(CartRepositoryInterface::class);
 
         $this->proposalResource->method('getConnection')->willReturn($this->connection);
         $this->itemCollectionFactory->method('create')->willReturnCallback(
@@ -136,7 +144,8 @@ class ProposalRepositoryTest extends TestCase
             $this->proposalCollectionFactory,
             $this->itemCollectionFactory,
             $this->collectionProcessor,
-            $this->searchResultsFactory
+            $this->searchResultsFactory,
+            $this->cartRepository
         );
     }
 
@@ -194,6 +203,74 @@ class ProposalRepositoryTest extends TestCase
         self::assertSame(1, $this->itemQueries);
     }
 
+    /**
+     * The order-side twin of the negative-caching case, and the more common one of the two: nearly every
+     * order in a store was never negotiated, and every order read asks the question. Three lookups of an
+     * ordinary order must touch the resource exactly once — the third being free is what makes it
+     * affordable to ask on the order view, the grid and the fee renderer alike.
+     */
+    public function testGetByOrderIdCachesTheNegativeAnswer(): void
+    {
+        $this->stubRootLoad(null);
+        $this->proposalResource->expects(self::once())->method('load');
+
+        self::assertNull($this->repository->getByOrderId(500));
+        self::assertNull($this->repository->getByOrderId(500));
+        self::assertNull($this->repository->getByOrderId(500));
+        self::assertSame(0, $this->itemQueries, 'An un-negotiated order must not trigger an item query.');
+    }
+
+    public function testGetByOrderIdServesRepeatLookupsFromTheIdentityMap(): void
+    {
+        $this->stubRootLoad(['entity_id' => 3, 'order_id' => 888]);
+        $this->proposalResource->expects(self::once())->method('load');
+
+        $first = $this->repository->getByOrderId(888);
+        $second = $this->repository->getByOrderId(888);
+
+        self::assertNotNull($first);
+        self::assertSame($first, $second, 'A repeat lookup must return the very instance already loaded.');
+        self::assertSame(1, $this->itemQueries, 'A repeat lookup must issue no query at all.');
+    }
+
+    /**
+     * The ordered transition, seen from the identity map: order 900 answered "not negotiated" a moment
+     * ago, and the save that stamps order_id on the proposal must retract that answer. Leave it cached
+     * and the order that has just been placed from a proposal renders as an ordinary one.
+     */
+    public function testSavePurgesTheCachedNegativeAnswerForTheOrderItLinksTo(): void
+    {
+        $this->stubRootLoad(['entity_id' => 1, 'name' => 'Activated']);
+        $this->repository->get(1);
+        self::assertNull($this->repository->getByOrderId(900), 'Order 900 has no proposal at this point.');
+
+        $ordered = $this->makeProposal(['entity_id' => 1, 'name' => 'Ordered', 'order_id' => 900]);
+        $this->repository->save($ordered);
+
+        self::assertSame(
+            $ordered,
+            $this->repository->getByOrderId(900),
+            'The cached "order 900 was not negotiated" answer must have been purged by the save.'
+        );
+    }
+
+    /**
+     * Re-linking a proposal to a different order must vacate the key it used to occupy, or order 7 keeps
+     * being answered with an entity that now claims order 9.
+     */
+    public function testSavePurgesTheOrderKeyOfAnEntityThatWasReLinked(): void
+    {
+        $this->stubRootLoad(['entity_id' => 1, 'order_id' => 7]);
+        $linked = $this->repository->getByOrderId(7);
+        self::assertNotNull($linked);
+
+        $linked->setOrderId(9);
+        $this->repository->save($linked);
+
+        $this->stubRootLoad(null);
+        self::assertNull($this->repository->getByOrderId(7), 'The stale order linkage must have been purged.');
+    }
+
     public function testSaveRecomputesTotalsAndIgnoresTheValuesTheCallerSupplied(): void
     {
         $proposal = $this->makeProposal([
@@ -249,23 +326,25 @@ class ProposalRepositoryTest extends TestCase
      *
      * php-fpm throws the process away, but a queue consumer or an application-server worker keeps this
      * singleton alive, and a second request would otherwise be served the first request's proposals —
-     * and its cached "this quote is not linked" answers. Both maps must be empty afterwards, which is
-     * observable as: the next lookup queries the database again.
+     * and its cached "this quote is not linked" / "this order was not negotiated" answers. All three
+     * maps must be empty afterwards, which is observable as: the next lookup queries the database again.
      */
-    public function testResetStateClearsBothIdentityMapsSoALongLivedWorkerCannotServeStaleProposals(): void
+    public function testResetStateClearsAllThreeIdentityMapsSoALongLivedWorkerCannotServeStaleProposals(): void
     {
         $this->stubRootLoad(['entity_id' => 1, 'name' => 'From the first request']);
         $this->repository->get(1);
         self::assertNull($this->repository->getByQuoteId(55));
+        self::assertNull($this->repository->getByOrderId(66));
 
         $this->repository->_resetState();
 
-        // Both maps are cold again: each lookup goes back to the resource.
-        $this->proposalResource->expects(self::exactly(2))
+        // All three maps are cold again: each lookup goes back to the resource.
+        $this->proposalResource->expects(self::exactly(3))
             ->method('load');
 
         $this->repository->get(1);
         $this->repository->getByQuoteId(55);
+        $this->repository->getByOrderId(66);
     }
 
     /**
@@ -416,6 +495,156 @@ class ProposalRepositoryTest extends TestCase
         $this->proposalResource->expects(self::once())->method('delete')->willReturn($this->proposalResource);
 
         self::assertTrue($this->repository->deleteById(1));
+    }
+
+    /**
+     * THE SECURITY TEST — deleting an activated proposal takes its cart with it (ADR-013).
+     *
+     * The cart lock guard decides whether a quote is locked by asking getByQuoteId(). Delete an
+     * activated proposal on its own and that answer becomes null: the guard concludes the cart is an
+     * ordinary cart and steps aside, the customer changes a quantity, and core's Quote\Item\Updater
+     * silently drops custom_price — the negotiated prices are replaced by catalog prices. One DELETE
+     * would defeat the whole module.
+     *
+     * Deleting the cart alongside the proposal closes it: no proposal, no cart, nothing to unlock and
+     * nothing to wipe.
+     */
+    public function testDeletingAnActivatedProposalTakesItsCartWithItSoNothingIsLeftToUnlock(): void
+    {
+        $activated = $this->makeProposal([
+            'entity_id' => 7,
+            'status' => ProposalInterface::STATUS_ACTIVATED,
+            'materialized_quote_id' => 4242,
+        ]);
+
+        $cart = $this->createMock(CartInterface::class);
+        $this->cartRepository->expects(self::once())->method('get')->with(4242)->willReturn($cart);
+        $this->cartRepository->expects(self::once())->method('delete')->with(self::identicalTo($cart));
+        $this->proposalResource->expects(self::once())->method('delete')->willReturn($this->proposalResource);
+
+        self::assertTrue($this->repository->delete($activated));
+    }
+
+    /**
+     * Magento deletes old carts on a schedule (Sales\Cron\CleanExpiredQuotes), so a proposal may well
+     * be holding a dead link. That is harmless — there is no cart left to unlock — and it must not make
+     * the proposal undeletable.
+     */
+    public function testAProposalWhoseCartMagentoAlreadyCleanedIsStillDeletable(): void
+    {
+        $activated = $this->makeProposal([
+            'entity_id' => 9,
+            'status' => ProposalInterface::STATUS_ACTIVATED,
+            'materialized_quote_id' => 4242,
+        ]);
+
+        $this->cartRepository->method('get')
+            ->willThrowException(new NoSuchEntityException(__('No such entity with id = 4242')));
+        $this->cartRepository->expects(self::never())->method('delete');
+        $this->proposalResource->expects(self::once())->method('delete')->willReturn($this->proposalResource);
+
+        self::assertTrue($this->repository->delete($activated));
+    }
+
+    /**
+     * THE SECURITY TEST, second half — deleting an ORDERED proposal strips the order of the explanation
+     * of its own total: the fee is summed into the order's grand total, but the fee LINES live nowhere
+     * but on the proposal row.
+     */
+    public function testDeleteRefusesAnOrderedProposalBecauseTheOrderTotalWouldLoseItsExplanation(): void
+    {
+        $ordered = $this->makeProposal([
+            'entity_id' => 8,
+            'status' => ProposalInterface::STATUS_ORDERED,
+            'materialized_quote_id' => 4242,
+            'order_id' => 777,
+        ]);
+
+        $this->proposalResource->expects(self::never())->method('delete');
+        $this->cartRepository->expects(self::never())
+            ->method('delete')
+            ->with(self::anything());
+
+        $this->expectException(CouldNotDeleteException::class);
+
+        $this->repository->delete($ordered);
+    }
+
+    /**
+     * An ordered proposal that somehow lost its quote linkage is still refused: the guard checks BOTH
+     * linkage columns, not just the first one it finds.
+     */
+    public function testDeleteRefusesAProposalCarryingAnOrderIdEvenWithoutAQuoteId(): void
+    {
+        $ordered = $this->makeProposal([
+            'entity_id' => 9,
+            'status' => ProposalInterface::STATUS_ORDERED,
+            'order_id' => 777,
+        ]);
+
+        $this->proposalResource->expects(self::never())->method('delete');
+
+        try {
+            $this->repository->delete($ordered);
+            self::fail('A proposal an order was placed from must not be deletable.');
+        } catch (CouldNotDeleteException $exception) {
+            self::assertStringContainsString('ordered as order "777"', $exception->getMessage());
+        }
+    }
+
+    /**
+     * deleteById() is the entry point an API or an admin action would use, and the refusal has to hold
+     * there too — routing it through delete() is what guarantees it, and this asserts the guarantee
+     * rather than trusting the routing.
+     */
+    public function testDeleteByIdRefusesAnOrderedProposalToo(): void
+    {
+        $this->stubRootLoad([
+            'entity_id' => 7,
+            'status' => ProposalInterface::STATUS_ORDERED,
+            'materialized_quote_id' => 4242,
+            'order_id' => 777,
+        ]);
+
+        $this->proposalResource->expects(self::never())->method('delete');
+
+        $this->expectException(CouldNotDeleteException::class);
+
+        $this->repository->deleteById(7);
+    }
+
+    /**
+     * The other side of the guard: it must not turn into "proposals cannot be deleted".
+     *
+     * Draft, open, revoked and expired proposals have neither a cart nor an order — the state machine
+     * stamps materialized_quote_id only on activation and order_id only on ordering, and none of these
+     * four statuses can be reached from there — so nothing depends on them and they delete as before.
+     *
+     * @dataProvider deletableStatuses
+     */
+    public function testDeleteAllowsAProposalThatNoCartAndNoOrderDependsOn(string $status): void
+    {
+        $proposal = $this->makeProposal(['entity_id' => 5, 'status' => $status]);
+
+        $this->proposalResource->expects(self::once())
+            ->method('delete')
+            ->with(self::identicalTo($proposal))
+            ->willReturn($this->proposalResource);
+
+        self::assertTrue($this->repository->delete($proposal), sprintf('A %s proposal must stay deletable.', $status));
+    }
+
+    /**
+     * @return array<string, array{0: string}>
+     */
+    public static function deletableStatuses(): array
+    {
+        return [
+            'draft' => [ProposalInterface::STATUS_DRAFT],
+            'open' => [ProposalInterface::STATUS_OPEN],
+            'revoked' => [ProposalInterface::STATUS_REVOKED],
+            'expired' => [ProposalInterface::STATUS_EXPIRED],
+        ];
     }
 
     /**

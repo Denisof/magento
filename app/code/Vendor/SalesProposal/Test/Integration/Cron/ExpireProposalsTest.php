@@ -285,18 +285,10 @@ class ExpireProposalsTest extends ProposalIntegrationTestCase
     /**
      * Put enough rows in the table for the optimizer's choice of plan to be a real choice.
      *
-     * This matters more than it looks. On a few hundred rows MySQL picks a PRIMARY-key scan for this
-     * query — not because the index is wrong, but because with `ORDER BY entity_id ... LIMIT n` and a
-     * table that small, walking the primary key in sort order costs about the same as a range scan plus
-     * a filesort, and the tie goes to avoiding the sort. Measured on this schema: at 421 rows the plan
-     * is `key=PRIMARY`; from ~1,000 rows on it is `key=SALES_PROPOSAL_STATUS_EXPIRES_AT, type=range`,
-     * and it stays that way at 50,000. So an EXPLAIN assertion on a toy table would not be testing the
-     * index — it would be testing the optimizer's indifference. Two thousand rows buys a comfortable
-     * margin over the threshold.
-     *
-     * Written straight to the table rather than through the repository: these rows exist only to give
-     * the index something to be better than, they are never read back through the domain, and 2,000
-     * aggregate saves would cost seconds of test time to prove nothing.
+     * This matters more than it looks. On a few hundred rows every plan costs about the same and the
+     * optimizer's choice tells us nothing; the index only has to earn its keep once the table is big
+     * enough for a scan to hurt. The distribution matters too: 95% of the rows are terminal, as a real
+     * store's would be, so `open` is the small slice the index's leading column exists to isolate.
      */
     private function seedTableForOptimizer(): void
     {

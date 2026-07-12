@@ -27,7 +27,7 @@ lookup, lifecycle state machine, typed domain events, audit observer, expiration
 **Deliverables**: `app/code/Vendor/SalesProposalApi`, `app/code/Vendor/SalesProposal`
 core domain
 **Dependencies**: None (foundation)
-**Estimated Complexity**: L — 9 stories, 3 bolts
+**Estimated Complexity**: L — 10 stories, 4 bolts (bolt 015 appended by replan — ADR-013 linkage integrity)
 
 ### Unit 002: proposal-management-api (`api`)
 

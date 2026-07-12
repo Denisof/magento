@@ -16,11 +16,37 @@
                           the stored status, verbatim
 
     The stored `status` field in the response stays truthful. Clients render effective_status.
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    The order -> proposal reference, and why it is HERE and not a column on sales_order.
+
+    An order placed from a negotiated offer has to be able to say so: the admin order view renders the
+    fee lines from the proposal, and any integration reading an order needs to know the prices on it
+    were negotiated rather than catalog. The conventional Magento answer is a column on sales_order (it
+    is what WEEE does, across four core tables). We do not take it — "extension data belongs in the
+    module's own aggregate": the linkage already exists as `sales_proposal.order_id`, a row we own, and
+    a second copy of it on a core table would be a second thing that can be wrong.
+
+    So the reference travels as extension attributes, resolved on the way out of the order repository
+    (Vendor\SalesProposal\Plugin\Order\AttachProposal) from that column — now indexed, which is what
+    makes this affordable:
+
+        sales_proposal_id  the id alone, for the caller that only needs to know THAT it was negotiated
+        sales_proposal     the whole aggregate, for the one that needs the fee lines
+
+    Both are ABSENT — not empty, not zero — on an order with no proposal, which is nearly every order in
+    a store. An empty value would force every consumer to distinguish "no proposal" from "a proposal
+    with id 0".
 -->
 <config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="urn:magento:framework:Api/etc/extension_attributes.xsd">
     <extension_attributes for="Vendor\SalesProposalApi\Api\Data\ProposalInterface">
         <attribute code="is_expired" type="boolean"/>
         <attribute code="effective_status" type="string"/>
+    </extension_attributes>
+    <extension_attributes for="Magento\Sales\Api\Data\OrderInterface">
+        <attribute code="sales_proposal_id" type="int"/>
+        <attribute code="sales_proposal" type="Vendor\SalesProposalApi\Api\Data\ProposalInterface"/>
     </extension_attributes>
 </config>

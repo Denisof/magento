@@ -1,8 +1,8 @@
 # Global Story Index
 
 ## Overview
-- **Total stories**: 37
-- **Generated**: 37 (✅ GENERATED)
+- **Total stories**: 38
+- **Generated**: 38 (✅ GENERATED)
 - **Completed**: 0
 - **Last updated**: 2026-07-11T21:00:00Z
 
@@ -12,7 +12,7 @@
 
 ### 001-immutable-quote-system
 
-#### Unit 001-proposal-domain (module) — 9 stories
+#### Unit 001-proposal-domain (module) — 10 stories
 
 - [x] **001-module-skeletons** (module): Backend module skeletons + sequence - Must - ✅ GENERATED → bolt 001-proposal-domain
 - [x] **002-di-preferences-and-acl-root** (module): DI preferences + ACL umbrella root - Must - ✅ GENERATED → bolt 001-proposal-domain
@@ -23,6 +23,7 @@
 - [x] **007-domain-events** (module): Typed payloads + dispatch - Must - ✅ GENERATED → bolt 003-proposal-domain
 - [x] **008-audit-trail-observer** (module): JSON audit log observer - Must - ✅ GENERATED → bolt 003-proposal-domain
 - [x] **009-expiration-cron** (cron): Cron + read-time expiry derivation - Must - ✅ GENERATED → bolt 003-proposal-domain
+- [x] **010-linkage-integrity** (module): order_id index, getByOrderId, conditional delete + quote cascade, order extension attributes - Must - ✅ GENERATED → bolt 015-proposal-domain *(replan: defects found in bolt 006's design — ADR-013)*
 
 #### Unit 002-proposal-management-api (api) — 6 stories
 
@@ -75,11 +76,11 @@
 ## Stories by Status
 
 - **Planned**: 0
-- **Generated**: 37
+- **Generated**: 38
 - **In Progress**: 0
 - **Completed**: 0
 
 ## Stories by Priority
 
-- **Must**: 33
+- **Must**: 34
 - **Should**: 4 (all frontend-hyva, FR-16 — 80/20 split)

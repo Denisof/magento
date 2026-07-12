@@ -11,6 +11,7 @@ use Magento\Framework\Exception\CouldNotDeleteException;
 use Magento\Framework\Exception\CouldNotSaveException;
 use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\Framework\ObjectManager\ResetAfterRequestInterface;
+use Magento\Quote\Api\CartRepositoryInterface;
 use Vendor\SalesProposal\Model\ResourceModel\Proposal as ProposalResource;
 use Vendor\SalesProposal\Model\ResourceModel\Proposal\CollectionFactory as ProposalCollectionFactory;
 use Vendor\SalesProposal\Model\ResourceModel\ProposalItem as ProposalItemResource;
@@ -24,9 +25,10 @@ use Vendor\SalesProposalApi\Api\ProposalRepositoryInterface;
 /**
  * The only way in or out of the proposal aggregate.
  *
- * Identity map (ADR-005): the repository keeps two request-scope maps — proposals by entity id and
- * proposals by materialized quote id, the latter caching negative results too, because "this cart is
- * not linked to a proposal" is the answer the cart lock guard gets on almost every cart in the shop.
+ * Identity map (ADR-005): the repository keeps three request-scope maps — proposals by entity id, by
+ * materialized quote id, and by order id. The latter two cache negative results too, because "this cart
+ * is not linked to a proposal" is the answer the cart lock guard gets on almost every cart in the shop,
+ * and "this order was not negotiated" is the answer every ordinary order gets when it is read.
  * Under php-fpm and CLI, DI makes this class a per-request singleton, so instance state *is* request
  * scope. Long-lived runtimes — message-queue consumers, application-server mode — reuse the object
  * manager across requests, and there the maps would outlive the request they were built for and start
@@ -35,8 +37,8 @@ use Vendor\SalesProposalApi\Api\ProposalRepositoryInterface;
  * ProductRepository holds its instance caches under the same contract.
  *
  * The single invalidation rule, stated once and honored by every write path: save(), delete() and
- * deleteById() purge BOTH maps for the affected entity before they return. A stale instance is never
- * served.
+ * deleteById() purge ALL THREE maps for the affected entity before they return. A stale instance is
+ * never served.
  *
  * Derived money is computed here, never accepted (ADR-004): save() recomputes every item's row_total
  * and the proposal's grand_total, so a caller cannot persist a total it invented.
@@ -60,6 +62,15 @@ class ProposalRepository implements ProposalRepositoryInterface, ResetAfterReque
     private array $byQuoteId = [];
 
     /**
+     * Order-to-proposal linkage answers already given in this request, keyed by order id.
+     *
+     * A null value is a cached "this order was not negotiated" — a hit, not a miss.
+     *
+     * @var array<int, ProposalInterface|null>
+     */
+    private array $byOrderId = [];
+
+    /**
      * @param ProposalResource $proposalResource
      * @param ProposalFactory $proposalFactory
      * @param ProposalItemResource $itemResource
@@ -67,6 +78,7 @@ class ProposalRepository implements ProposalRepositoryInterface, ResetAfterReque
      * @param ProposalItemCollectionFactory $itemCollectionFactory
      * @param CollectionProcessorInterface $collectionProcessor
      * @param ProposalSearchResultsInterfaceFactory $searchResultsFactory
+     * @param CartRepositoryInterface $cartRepository
      */
     public function __construct(
         private ProposalResource $proposalResource,
@@ -75,7 +87,8 @@ class ProposalRepository implements ProposalRepositoryInterface, ResetAfterReque
         private ProposalCollectionFactory $proposalCollectionFactory,
         private ProposalItemCollectionFactory $itemCollectionFactory,
         private CollectionProcessorInterface $collectionProcessor,
-        private ProposalSearchResultsInterfaceFactory $searchResultsFactory
+        private ProposalSearchResultsInterfaceFactory $searchResultsFactory,
+        private CartRepositoryInterface $cartRepository
     ) {
     }
 
@@ -128,6 +141,41 @@ class ProposalRepository implements ProposalRepositoryInterface, ResetAfterReque
         $this->proposalResource->load($proposal, $quoteId, ProposalInterface::MATERIALIZED_QUOTE_ID);
         if ($proposal->getEntityId() === null) {
             $this->byQuoteId[$quoteId] = null;
+
+            return null;
+        }
+
+        $this->hydrateItems($proposal);
+        $this->register($proposal);
+
+        return $proposal;
+    }
+
+    /**
+     * Load the proposal an order was placed from, or null when the order was not negotiated.
+     *
+     * The exact counterpart of getByQuoteId(), and cached on the same terms and for the same reason:
+     * the overwhelming majority of orders in a store were never negotiated, so the NEGATIVE answer is
+     * the one that has to be cheap. An order read asks this question once — order view, the order grid
+     * (batched, see Plugin\Order\AttachProposal), the fee-line renderer — and gets it for free
+     * afterwards.
+     *
+     * Backed by SALES_PROPOSAL_ORDER_ID (db_schema.xml). Without that index this is a full table scan
+     * of every proposal ever written, per order; the index shipped late, and this method is why.
+     *
+     * @inheritDoc
+     */
+    public function getByOrderId(int $orderId): ?ProposalInterface
+    {
+        // array_key_exists, not isset: a cached null is a hit, and isset() would re-query it.
+        if (array_key_exists($orderId, $this->byOrderId)) {
+            return $this->byOrderId[$orderId];
+        }
+
+        $proposal = $this->proposalFactory->create();
+        $this->proposalResource->load($proposal, $orderId, ProposalInterface::ORDER_ID);
+        if ($proposal->getEntityId() === null) {
+            $this->byOrderId[$orderId] = null;
 
             return null;
         }
@@ -194,6 +242,30 @@ class ProposalRepository implements ProposalRepositoryInterface, ResetAfterReque
     /**
      * Delete the given proposal; its items cascade at database level.
      *
+     * REFUSED once the proposal has a materialized quote or an order. This is a security rule, not
+     * housekeeping, and the reason is worth stating in full because a reader will otherwise "simplify"
+     * it away:
+     *
+     * A MATERIALIZED (activated) proposal is what locks the customer's cart. The cart lock guard does
+     * not ask a flag on the quote — it asks getByQuoteId(), and a quote is locked precisely because a
+     * proposal claims it. Delete the proposal and that lookup answers null, so the guard concludes the
+     * cart is an ordinary cart and steps aside. The customer can then change a quantity, and core's
+     * Quote\Item\Updater silently drops custom_price when qty moves — the negotiated prices fall out of
+     * the cart and are replaced by catalog prices. One DELETE would defeat the entire module: not a
+     * lost record, a re-priced order. The lock has to be as durable as the thing it protects.
+     *
+     * An ORDERED proposal is the only surviving explanation of the order's own total. The custom fees
+     * are summed into the quote's grand total and copied onto the order (ADR-012), but the fee LINES —
+     * label, amount, tax class — live nowhere but on the proposal row. Delete it and the order keeps a
+     * charge it can no longer itemize, forever.
+     *
+     * Deletion stays open to draft, open, revoked and expired proposals — none of which can have a
+     * quote or an order by construction (the state machine stamps materialized_quote_id on activation
+     * and order_id on ordering, and neither status can be reached backwards). The guard checks the
+     * LINKAGE COLUMNS rather than the status on purpose: they are the fields whose presence actually
+     * causes the damage, so a future status added to the lifecycle cannot open a hole in this rule by
+     * being forgotten in a list.
+     *
      * @inheritDoc
      */
     public function delete(ProposalInterface $proposal): bool
@@ -202,8 +274,13 @@ class ProposalRepository implements ProposalRepositoryInterface, ResetAfterReque
             throw new NoSuchEntityException(__('The sales proposal has never been persisted.'));
         }
 
+        $this->assertNotOrdered($proposal);
+
         try {
+            $this->deleteMaterializedQuote($proposal);
             $this->proposalResource->delete($proposal);
+        } catch (CouldNotDeleteException $e) {
+            throw $e;
         } catch (\Exception $e) {
             $this->purgeIdentity($proposal);
 
@@ -216,11 +293,77 @@ class ProposalRepository implements ProposalRepositoryInterface, ResetAfterReque
     }
 
     /**
+     * Delete the proposal with the given identifier.
+     *
+     * Routed through delete(), so the linkage guard documented there covers this entry point too —
+     * there is exactly one place where a proposal can be removed, and exactly one place where the
+     * refusal is decided.
+     *
      * @inheritDoc
      */
     public function deleteById(int $proposalId): bool
     {
         return $this->delete($this->get($proposalId));
+    }
+
+    /**
+     * Refuse to delete a proposal that produced an order (ADR-013).
+     *
+     * The order's base_grand_total carries this proposal's fee, and the fee's explanation — its label,
+     * the negotiated lines, the customer's PO reference — lives only here; the order reads it back
+     * through getByOrderId(). Delete the proposal and the order keeps a charge it can no longer account
+     * for. An ordered proposal is history, and it costs nothing to keep: `ordered` is terminal, and the
+     * items and fees have been immutable since `open`, so the proposal IS the order's snapshot.
+     *
+     * @throws CouldNotDeleteException
+     */
+    private function assertNotOrdered(ProposalInterface $proposal): void
+    {
+        if ($proposal->getOrderId() === null) {
+            return;
+        }
+
+        throw new CouldNotDeleteException(
+            __(
+                'Sales proposal "%1" was ordered as order "%2" and cannot be deleted: the order total '
+                . 'contains fees whose breakdown exists only on this proposal.',
+                $proposal->getEntityId(),
+                $proposal->getOrderId()
+            )
+        );
+    }
+
+    /**
+     * A deleted proposal takes its cart with it — and this is a security rule, not housekeeping.
+     *
+     * The cart lock guard decides whether a quote is locked by asking getByQuoteId(). Delete an
+     * activated proposal on its own and that answer becomes null: the customer's materialized cart is
+     * no longer locked, they change a quantity, and core's Quote\Item\Updater silently wipes
+     * custom_price on a qty update. One delete call would drop the negotiated prices out of a live cart
+     * and leave catalog prices in their place — a way to defeat the whole module from the outside.
+     *
+     * Deleting the cart with the proposal closes it completely: no proposal, no cart, nothing to unlock
+     * and nothing to wipe. The customer whose offer was withdrawn finds an empty cart, which is the
+     * truth.
+     *
+     * The reverse is deliberately NOT symmetric: Magento may delete the quote whenever it likes —
+     * Magento\Sales\Cron\CleanExpiredQuotes does so on a schedule — and a proposal left holding a dead
+     * link is harmless, because there is no cart left to unlock. A quote that has already gone is
+     * therefore not an error here.
+     */
+    private function deleteMaterializedQuote(ProposalInterface $proposal): void
+    {
+        $quoteId = $proposal->getMaterializedQuoteId();
+        if ($quoteId === null) {
+            return;
+        }
+
+        try {
+            $this->cartRepository->delete($this->cartRepository->get($quoteId));
+        } catch (NoSuchEntityException $e) {
+            // Magento already cleaned this cart up. Nothing to unlock, nothing to do.
+            return;
+        }
     }
 
     /**
@@ -232,6 +375,10 @@ class ProposalRepository implements ProposalRepositoryInterface, ResetAfterReque
      * which is precisely the stale negotiated price ADR-005 is written to prevent. The object manager
      * calls this on every object implementing ResetAfterRequestInterface.
      *
+     * All three maps, and the order map is the one a queue consumer will exercise hardest: an order
+     * consumer processes many orders in one long-lived process, and a cached "order 5 has no proposal"
+     * surviving into the next message is a negotiated order silently rendered as an ordinary one.
+     *
      * phpcs:disable PSR2.Methods.MethodDeclaration.Underscore
      * The underscore is imposed by ResetAfterRequestInterface; the name is not ours to choose.
      */
@@ -239,6 +386,7 @@ class ProposalRepository implements ProposalRepositoryInterface, ResetAfterReque
     {
         $this->byId = [];
         $this->byQuoteId = [];
+        $this->byOrderId = [];
     }
 
     /**
@@ -349,7 +497,7 @@ class ProposalRepository implements ProposalRepositoryInterface, ResetAfterReque
     }
 
     /**
-     * Register a loaded proposal in both identity maps.
+     * Register a loaded proposal in all three identity maps.
      */
     private function register(ProposalInterface $proposal): void
     {
@@ -364,14 +512,20 @@ class ProposalRepository implements ProposalRepositoryInterface, ResetAfterReque
         if ($quoteId !== null) {
             $this->byQuoteId[$quoteId] = $proposal;
         }
+
+        $orderId = $proposal->getOrderId();
+        if ($orderId !== null) {
+            $this->byOrderId[$orderId] = $proposal;
+        }
     }
 
     /**
-     * Drop every trace of a proposal from both identity maps.
+     * Drop every trace of a proposal from all three identity maps.
      *
-     * Purges the quote key the proposal currently points at (which also drops a cached "no proposal"
-     * answer for a quote it was just linked to) and any key still holding this entity under an older
-     * linkage.
+     * Purges the quote and order keys the proposal currently points at (which also drops a cached "no
+     * proposal" answer for a quote or an order it was just linked to — the ordered transition is
+     * exactly that: an order that answered null a moment ago now has a proposal) and any key still
+     * holding this entity under an older linkage.
      */
     private function purgeIdentity(ProposalInterface $proposal): void
     {
@@ -385,10 +539,32 @@ class ProposalRepository implements ProposalRepositoryInterface, ResetAfterReque
             unset($this->byQuoteId[$quoteId]);
         }
 
-        foreach ($this->byQuoteId as $key => $cached) {
+        $orderId = $proposal->getOrderId();
+        if ($orderId !== null) {
+            unset($this->byOrderId[$orderId]);
+        }
+
+        $this->byQuoteId = $this->withoutEntity($this->byQuoteId, $entityId);
+        $this->byOrderId = $this->withoutEntity($this->byOrderId, $entityId);
+    }
+
+    /**
+     * Drop every key of a linkage map that still holds the given entity under an older linkage.
+     *
+     * The re-link case: a proposal cached under order 7 is saved pointing at order 9. Purging only the
+     * key it points at NOW would leave order 7 answering with an entity that no longer claims it.
+     *
+     * @param array<int, ProposalInterface|null> $map
+     * @return array<int, ProposalInterface|null>
+     */
+    private function withoutEntity(array $map, ?int $entityId): array
+    {
+        foreach ($map as $key => $cached) {
             if ($cached !== null && $cached->getEntityId() === $entityId) {
-                unset($this->byQuoteId[$key]);
+                unset($map[$key]);
             }
         }
+
+        return $map;
     }
 }

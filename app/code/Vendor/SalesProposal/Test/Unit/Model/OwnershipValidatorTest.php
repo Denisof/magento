@@ -6,6 +6,7 @@ namespace Vendor\SalesProposal\Test\Unit\Model;
 
 use Magento\Framework\Api\SearchCriteria\CollectionProcessorInterface;
 use Magento\Framework\Exception\NoSuchEntityException;
+use Magento\Quote\Api\CartRepositoryInterface;
 use PHPUnit\Framework\TestCase;
 use Vendor\SalesProposal\Model\OwnershipValidator;
 use Vendor\SalesProposal\Model\Proposal;
@@ -108,7 +109,8 @@ class OwnershipValidatorTest extends TestCase
             $this->createMock(ProposalCollectionFactory::class),
             $this->createMock(ProposalItemCollectionFactory::class),
             $this->createMock(CollectionProcessorInterface::class),
-            $this->createMock(ProposalSearchResultsInterfaceFactory::class)
+            $this->createMock(ProposalSearchResultsInterfaceFactory::class),
+            $this->createMock(CartRepositoryInterface::class)
         );
 
         try {

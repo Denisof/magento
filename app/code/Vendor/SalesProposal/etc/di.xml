@@ -91,4 +91,17 @@
         <plugin name="salesProposalCapPageSize"
                 type="Vendor\SalesProposal\Plugin\Repository\CapPageSize"/>
     </type>
+
+    <!--
+        The order -> proposal reference. Global area on purpose: an order is read by the admin grid, by
+        the storefront order view, by REST, and by queue consumers, and "was this order negotiated?" has
+        the same answer in all of them. Scoping the plugin to a single area would mean the fee lines
+        render in one place and vanish in another.
+
+        The linkage itself is a column on OUR table (sales_proposal.order_id), never one on sales_order.
+    -->
+    <type name="Magento\Sales\Api\OrderRepositoryInterface">
+        <plugin name="salesProposalAttachProposalToOrder"
+                type="Vendor\SalesProposal\Plugin\Order\AttachProposal"/>
+    </type>
 </config>

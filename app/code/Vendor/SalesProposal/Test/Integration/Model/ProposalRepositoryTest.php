@@ -10,8 +10,11 @@ use Magento\Framework\Api\SortOrderBuilder;
 use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\DB\Adapter\AdapterInterface;
 use Magento\Framework\DB\Adapter\Pdo\Mysql;
+use Magento\Framework\Exception\CouldNotDeleteException;
 use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\Framework\ObjectManagerInterface;
+use Magento\Quote\Api\CartRepositoryInterface;
+use Magento\Quote\Api\Data\CartInterface;
 use Magento\TestFramework\Helper\Bootstrap;
 use PHPUnit\Framework\TestCase;
 use Vendor\SalesProposalApi\Api\Data\FeeInterface;
@@ -31,7 +34,8 @@ use Vendor\SalesProposalApi\Api\ProposalRepositoryInterface;
  * - the NFR query counts (ADR-005): an uncached read costs 2 queries, a repeat read 0, and the cart
  *   lock guard's getByQuoteId() costs 1 query for an unlinked cart and 0 on repeat — measured with
  *   the connection's Zend_Db profiler, not inferred;
- * - that the three declared indexes are actually chosen by the optimizer (EXPLAIN).
+ * - that the four declared indexes are actually chosen by the optimizer (EXPLAIN) — including the
+ *   order_id one, whose absence made every order read a full table scan until it was declared.
  *
  * ObjectManager use is the integration-test bootstrap exception to the constructor-injection rule.
  *
@@ -652,6 +656,159 @@ class ProposalRepositoryTest extends TestCase
     }
 
     /**
+     * The order-side twin of the guard's lookup, measured the same way: an ordinary order — one that was
+     * never negotiated, i.e. nearly every order in the store — costs one indexed query to ask about, and
+     * nothing at all on repeat.
+     */
+    public function testGetByOrderIdForAnUnNegotiatedOrderCostsOneQueryAndNothingOnRepeat(): void
+    {
+        $unNegotiatedOrderId = 876543;
+
+        $firstCall = $this->captureQueries(function () use ($unNegotiatedOrderId): void {
+            self::assertNull($this->repository->getByOrderId($unNegotiatedOrderId));
+        });
+
+        self::assertCount(
+            1,
+            $firstCall,
+            $this->explainQueries('An order read must cost a single proposal query', $firstCall)
+        );
+
+        $repeatCalls = $this->captureQueries(function () use ($unNegotiatedOrderId): void {
+            self::assertNull($this->repository->getByOrderId($unNegotiatedOrderId));
+            self::assertNull($this->repository->getByOrderId($unNegotiatedOrderId));
+        });
+
+        self::assertCount(
+            0,
+            $repeatCalls,
+            $this->explainQueries('A cached null must be a hit, not a miss', $repeatCalls)
+        );
+    }
+
+    /**
+     * An order placed from a proposal resolves back to it, hydrated, and the repeat lookup is free.
+     */
+    public function testGetByOrderIdResolvesTheNegotiatedOrderToItsProposal(): void
+    {
+        $orderId = 55556;
+        $proposal = $this->createProposal(
+            [
+                ProposalInterface::CUSTOMER_ID => self::CUSTOMER_A,
+                ProposalInterface::MATERIALIZED_QUOTE_ID => 55555,
+                ProposalInterface::ORDER_ID => $orderId,
+                ProposalInterface::STATUS => ProposalInterface::STATUS_ORDERED,
+            ],
+            [['sku' => 'ORDERED', 'qty' => 2.0, 'price' => 12.5, 'sort' => 0]]
+        );
+
+        $linked = $this->repository->getByOrderId($orderId);
+
+        self::assertInstanceOf(ProposalInterface::class, $linked);
+        self::assertSame((int)$proposal->getEntityId(), $linked->getEntityId());
+        self::assertCount(1, $linked->getItems(), 'A single-entity lookup hydrates the whole aggregate.');
+
+        $repeat = $this->captureQueries(function () use ($orderId, $linked): void {
+            self::assertSame($linked, $this->repository->getByOrderId($orderId));
+        });
+
+        self::assertCount(0, $repeat, $this->explainQueries('A repeat order lookup must be free', $repeat));
+    }
+
+    /**
+     * THE REFUSAL, against a real database: a proposal an order was placed from cannot be deleted, and
+     * the row — and its items — are still there afterwards.
+     *
+     * The order's grand total carries this proposal's fee, and the fee's breakdown exists nowhere else.
+     * An ordered proposal is history, and history is not deletable (ADR-013).
+     */
+    public function testAnOrderedProposalCannotBeDeleted(): void
+    {
+        $proposal = $this->createProposal(
+            [
+                ProposalInterface::CUSTOMER_ID => self::CUSTOMER_A,
+                ProposalInterface::STATUS => ProposalInterface::STATUS_ORDERED,
+                ProposalInterface::MATERIALIZED_QUOTE_ID => 71001,
+                ProposalInterface::ORDER_ID => 88001,
+            ],
+            [['sku' => 'ORDERED', 'qty' => 1.0, 'price' => 99.0, 'sort' => 0]]
+        );
+        $proposalId = (int)$proposal->getEntityId();
+
+        try {
+            $this->repository->deleteById($proposalId);
+            self::fail('A proposal an order was placed from must not be deletable.');
+        } catch (CouldNotDeleteException $exception) {
+            self::assertStringContainsString('cannot be deleted', $exception->getMessage());
+        }
+
+        self::assertSame(
+            $proposalId,
+            $this->repository->get($proposalId)->getEntityId(),
+            'The refused proposal must still be there.'
+        );
+        self::assertSame(1, $this->countItemRows($proposalId), 'Its items must not have cascaded away.');
+    }
+
+    /**
+     * THE SECURITY RULE, against a real database: deleting a proposal takes its cart with it, so no
+     * unlocked cart full of negotiated prices is ever left behind (ADR-013).
+     *
+     * The guard decides whether a cart is locked by asking getByQuoteId(). Delete the proposal alone
+     * and that answer becomes null: the cart is no longer locked, a qty change makes core wipe
+     * custom_price, and the negotiated prices simply fall out of the cart. Here the cart goes with it —
+     * asserted against the real quote table, not a mock.
+     */
+    public function testDeletingAProposalTakesItsCartWithIt(): void
+    {
+        $quote = $this->createQuote();
+        $quoteId = (int)$quote->getId();
+
+        $proposal = $this->createProposal(
+            [
+                ProposalInterface::CUSTOMER_ID => self::CUSTOMER_A,
+                ProposalInterface::STATUS => ProposalInterface::STATUS_ACTIVATED,
+                ProposalInterface::MATERIALIZED_QUOTE_ID => $quoteId,
+            ],
+            [['sku' => 'LOCKED', 'qty' => 1.0, 'price' => 99.0, 'sort' => 0]]
+        );
+        $proposalId = (int)$proposal->getEntityId();
+
+        self::assertTrue($this->repository->deleteById($proposalId));
+
+        self::assertSame(
+            0,
+            $this->countQuoteRows($quoteId),
+            'The cart must be gone: a cart left behind without its proposal is an UNLOCKED cart holding '
+            . 'negotiated prices, and one qty change wipes them.'
+        );
+
+        $this->expectException(NoSuchEntityException::class);
+        $this->repository->get($proposalId);
+    }
+
+    /**
+     * A proposal whose cart Magento already cleaned up (Sales\Cron\CleanExpiredQuotes runs on a
+     * schedule) is still deletable — a dead link is harmless, because there is no cart left to unlock.
+     */
+    public function testAProposalWhoseCartIsAlreadyGoneIsStillDeletable(): void
+    {
+        $proposal = $this->createProposal(
+            [
+                ProposalInterface::CUSTOMER_ID => self::CUSTOMER_A,
+                ProposalInterface::STATUS => ProposalInterface::STATUS_ACTIVATED,
+                ProposalInterface::MATERIALIZED_QUOTE_ID => 999999,
+            ],
+            [['sku' => 'ORPHAN', 'qty' => 1.0, 'price' => 10.0, 'sort' => 0]]
+        );
+        $proposalId = (int)$proposal->getEntityId();
+
+        self::assertTrue($this->repository->deleteById($proposalId));
+        self::assertSame(0, $this->countItemRows($proposalId));
+    }
+
+
+    /**
      * After a save, get() returns the freshly persisted state — the identity map is purged on every
      * write, so a stale instance can never be served within the request.
      */
@@ -725,6 +882,28 @@ class ProposalRepositoryTest extends TestCase
         $plan = $this->explainProposalQuery('materialized_quote_id = ?', [31337]);
 
         self::assertSame('SALES_PROPOSAL_MATERIALIZED_QUOTE_ID', $plan['key'], $this->describePlan($plan));
+    }
+
+    /**
+     * The order lookup is index-backed: (order_id).
+     *
+     * It shipped without this index and every order read scanned the whole proposal table. The
+     * assertion is the optimizer's own answer, not the presence of the declaration.
+     */
+    public function testOrderLookupUsesItsIndex(): void
+    {
+        $this->createProposal(
+            [
+                ProposalInterface::CUSTOMER_ID => self::CUSTOMER_A,
+                ProposalInterface::MATERIALIZED_QUOTE_ID => 31338,
+                ProposalInterface::ORDER_ID => 424242,
+                ProposalInterface::STATUS => ProposalInterface::STATUS_ORDERED,
+            ]
+        );
+
+        $plan = $this->explainProposalQuery('order_id = ?', [424242]);
+
+        self::assertSame('SALES_PROPOSAL_ORDER_ID', $plan['key'], $this->describePlan($plan));
     }
 
     /**
@@ -927,6 +1106,33 @@ class ProposalRepositoryTest extends TestCase
                 [['sku' => $name . '-SKU', 'qty' => 1.0, 'price' => $price, 'sort' => 0]]
             );
         }
+    }
+
+    /**
+     * Create a real, persisted cart so the delete cascade has something to actually delete.
+     */
+    private function createQuote(): CartInterface
+    {
+        $quote = Bootstrap::getObjectManager()->create(CartInterface::class);
+        $quote->setStoreId(1);
+        $quote->setIsActive(true);
+        $quote->setCustomerIsGuest(true);
+        Bootstrap::getObjectManager()->get(CartRepositoryInterface::class)->save($quote);
+
+        return $quote;
+    }
+
+    /**
+     * Count the quote rows with the given id, straight from the table — the cascade is only proven if
+     * the row is really gone.
+     */
+    private function countQuoteRows(int $quoteId): int
+    {
+        return (int)$this->connection->fetchOne(
+            $this->connection->select()
+                ->from($this->resource->getTableName('quote'), ['COUNT(*)'])
+                ->where('entity_id = ?', $quoteId)
+        );
     }
 
     /**

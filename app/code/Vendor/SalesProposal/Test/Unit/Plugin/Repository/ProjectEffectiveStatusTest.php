@@ -102,6 +102,18 @@ class ProjectEffectiveStatusTest extends TestCase
     }
 
     /**
+     * The reverse order lookup is a read of the aggregate like any other, and it is projected like any
+     * other — including its null, which the great majority of orders answer with.
+     */
+    public function testTheOrderLookupIsProjectedToo(): void
+    {
+        $projected = $this->plugin->afterGetByOrderId($this->repository, $this->overdueProposal());
+
+        self::assertTrue($projected->getExtensionAttributes()->getIsExpired());
+        self::assertNull($this->plugin->afterGetByOrderId($this->repository, null));
+    }
+
+    /**
      * A proposal that is not expired says so plainly, rather than being left with no answer at all.
      */
     public function testALiveProposalIsProjectedAsNotExpired(): void

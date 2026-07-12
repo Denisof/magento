@@ -149,8 +149,8 @@ class ExpireProposals
      *
      * Each addFilters() call is its own filter group, so the two conditions AND together rather than
      * OR-ing inside one group. Backed by SALES_PROPOSAL_STATUS_EXPIRES_AT — the index bolt 002 ordered
-     * status-first for exactly this predicate. Sorted by entity_id so that a sweep is deterministic and
-     * the oldest proposals are always dealt with first.
+     * status-first for exactly this predicate, and the sort below is chosen so that the same index also
+     * serves the ORDER BY.
      *
      * @return ProposalInterface[]
      */
@@ -168,8 +168,15 @@ class ExpireProposals
             ->setValue((string)$this->dateTime->gmtDate())
             ->create();
 
+        // Sorted by expires_at, not entity_id, and that is a query-plan decision rather than a taste.
+        // SALES_PROPOSAL_STATUS_EXPIRES_AT is (status, expires_at): ordering by expires_at lets the one
+        // index serve the WHERE *and* the ORDER BY, so the sweep is a short range scan. Ordering by
+        // entity_id instead leaves the sort unserved, and MySQL answers by walking the primary key
+        // through every proposal ever written to find the handful that expired — which is what it was
+        // observed doing. Oldest expiry first is also the more meaningful order for a sweep: the offers
+        // that have been dead longest are dealt with first.
         $sortOrder = $this->sortOrderBuilder
-            ->setField(ProposalInterface::ENTITY_ID)
+            ->setField(ProposalInterface::EXPIRES_AT)
             ->setDirection(SortOrder::SORT_ASC)
             ->create();
 
