@@ -3,17 +3,29 @@ id: 003-proposal-domain
 unit: 001-proposal-domain
 intent: 001-immutable-quote-system
 type: ddd-construction-bolt
-status: planned
+status: in-progress
 stories:
   - 006-lifecycle-state-machine
   - 007-domain-events
   - 008-audit-trail-observer
   - 009-expiration-cron
 created: 2026-07-11T20:45:00Z
-started: null
+started: 2026-07-12T01:15:00Z
 completed: null
-current_stage: null
-stages_completed: []
+current_stage: test
+stages_completed:
+  - name: domain-model
+    completed: 2026-07-12T01:20:00Z
+    artifact: ddd-01-domain-model.md
+  - name: technical-design
+    completed: 2026-07-12T01:30:00Z
+    artifact: ddd-02-technical-design.md
+  - name: adr-analysis
+    completed: 2026-07-12T01:35:00Z
+    artifact: adr-007-dispatch-after-commit-audit-fails-soft.md, adr-008-no-self-transitions.md, adr-009-expiry-decided-by-predicate-persisted-by-cron.md
+  - name: implement
+    completed: 2026-07-12T02:00:00Z
+    artifact: StateMachine, 7 event payloads, audit observer/formatter/handler, ExpiryChecker, cron (110 unit tests)
 
 requires_bolts:
   - 002-proposal-domain

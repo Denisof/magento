@@ -15,6 +15,7 @@ use Vendor\SalesProposal\Model\Event\ProposalExpiredPayload;
 use Vendor\SalesProposal\Model\Event\ProposalOpenedPayload;
 use Vendor\SalesProposal\Model\Event\ProposalOrderedPayload;
 use Vendor\SalesProposal\Model\Event\ProposalRevokedPayload;
+use Vendor\SalesProposal\Model\Expiry\ExpiryChecker;
 use Vendor\SalesProposal\Model\Proposal\StateMachine;
 use Vendor\SalesProposal\Model\Proposal\TransitionContext;
 use Vendor\SalesProposalApi\Api\Data\ProposalInterface;
@@ -56,10 +57,15 @@ class StateMachineTest extends TestCase
         $dateTime = $this->createMock(DateTime::class);
         $dateTime->method('gmtDate')->willReturn(self::NOW);
 
+        // The default machine faces proposals that have not expired; the expiry guard has its own tests.
+        $expiryChecker = $this->createMock(ExpiryChecker::class);
+        $expiryChecker->method('isExpired')->willReturn(false);
+
         $this->stateMachine = new StateMachine(
             $this->proposalRepository,
             $this->eventManager,
-            $dateTime
+            $dateTime,
+            $expiryChecker
         );
     }
 
@@ -368,5 +374,106 @@ class StateMachineTest extends TestCase
         $proposal->method('getEntityId')->willReturn(self::PROPOSAL_ID);
 
         return $proposal;
+    }
+
+    /**
+     * Build a machine whose expiry checker answers the given verdict, and whose clock can advance.
+     *
+     * @param string[] $clockReads Successive values gmtDate() returns; the last one repeats.
+     */
+    private function machineWith(bool $isExpired, array $clockReads = [self::NOW]): StateMachine
+    {
+        $dateTime = $this->createMock(DateTime::class);
+        $dateTime->method('gmtDate')->willReturnOnConsecutiveCalls(
+            ...array_merge($clockReads, array_fill(0, 8, end($clockReads)))
+        );
+
+        $expiryChecker = $this->createMock(ExpiryChecker::class);
+        $expiryChecker->method('isExpired')->willReturn($isExpired);
+
+        return new StateMachine($this->proposalRepository, $this->eventManager, $dateTime, $expiryChecker);
+    }
+
+    /**
+     * The hole ADR-009 exists to close, closed in the one class that writes status.
+     *
+     * A proposal whose expiry has passed still reads `open` until the sweep runs, so the matrix alone
+     * says `open -> activated` is fine. Activating it would materialize a withdrawn price into a locked
+     * cart and from there into a real order. The machine refuses, so no caller can reach that outcome
+     * by forgetting a pre-check.
+     */
+    public function testAnExpiredProposalCannotBeActivatedEvenWhileItsRowStillSaysOpen(): void
+    {
+        $proposal = $this->proposal(ProposalInterface::STATUS_OPEN);
+        $proposal->method('getExpiresAt')->willReturn('2026-07-01 00:00:00');
+
+        $this->proposalRepository->expects($this->never())->method('save');
+        $this->eventManager->expects($this->never())->method('dispatch');
+
+        $this->expectException(InvalidTransitionException::class);
+
+        $this->machineWith(true)->transition(
+            $proposal,
+            ProposalInterface::STATUS_ACTIVATED,
+            TransitionContext::customer(42)
+        );
+    }
+
+    /**
+     * Expiry blocks activation and nothing else: the sweep must still be able to record the fact, and a
+     * sales rep must still be able to withdraw an offer the cron has not caught up with.
+     *
+     * @dataProvider stillAllowedOnAnExpiredProposalProvider
+     */
+    public function testExpiryDoesNotBlockRecordingOrWithdrawingTheProposal(string $target): void
+    {
+        $proposal = $this->proposal(ProposalInterface::STATUS_OPEN);
+        $proposal->method('getExpiresAt')->willReturn('2026-07-01 00:00:00');
+        $this->proposalRepository->method('save')->willReturn($proposal);
+
+        $this->eventManager->expects($this->once())->method('dispatch');
+
+        $this->machineWith(true)->transition($proposal, $target, TransitionContext::system('cron'));
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function stillAllowedOnAnExpiredProposalProvider(): array
+    {
+        return [
+            'the sweep records it' => [ProposalInterface::STATUS_EXPIRED],
+            'a rep withdraws it' => [ProposalInterface::STATUS_REVOKED],
+        ];
+    }
+
+    /**
+     * One transition is one moment.
+     *
+     * The clock is read before the save and the event is built after it, so two reads could land on
+     * either side of a second boundary and put one time in the row and a different one in the audit
+     * line that describes it. The clock advances here between reads; both timestamps must still come
+     * from the first.
+     */
+    public function testTheRowAndTheEventCarryTheSameInstantEvenIfTheSaveStraddlesASecond(): void
+    {
+        $proposal = $this->proposal(ProposalInterface::STATUS_OPEN);
+        $proposal->expects($this->once())->method('setActivatedAt')->with('2026-07-12 10:00:00');
+        $this->proposalRepository->method('save')->willReturn($proposal);
+
+        $dispatched = null;
+        $this->eventManager->method('dispatch')
+            ->willReturnCallback(function (string $name, array $data) use (&$dispatched): void {
+                $dispatched = $data['payload'];
+            });
+
+        $machine = $this->machineWith(false, ['2026-07-12 10:00:00', '2026-07-12 10:00:01']);
+        $machine->transition($proposal, ProposalInterface::STATUS_ACTIVATED, TransitionContext::customer(42));
+
+        self::assertSame(
+            '2026-07-12T10:00:00+00:00',
+            $dispatched->getOccurredAt(),
+            'The event must carry the instant the row was stamped with, not a later clock read.'
+        );
     }
 }

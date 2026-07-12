@@ -54,13 +54,13 @@ class AuditRecordBuilder
     {
         return [
             'who' => $this->who($payload),
-            'what' => array_merge(
-                [
-                    'event' => $payload->getEventName(),
-                    'proposal_id' => $payload->getProposalId(),
-                ],
-                $payload->getEventContext()
-            ),
+            // Union, not array_merge: on a duplicate key the LEFT side wins, so a future payload that
+            // happens to carry an "event" or "proposal_id" in its context cannot rename the action it
+            // is reporting. The fixed identifiers also stay first, where a human reads them.
+            'what' => [
+                'event' => $payload->getEventName(),
+                'proposal_id' => $payload->getProposalId(),
+            ] + $payload->getEventContext(),
             // The payload's own moment, never a fresh clock read: the event and its audit line must
             // not be able to disagree about when something happened.
             'when' => $payload->getOccurredAt(),

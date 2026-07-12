@@ -32,6 +32,11 @@ depends_on: []
 - [ ] **Given** a create request whose body also carries `status`, `grand_total`, `materialized_quote_id`, `order_id`, `terms_accepted_at`, `activated_at`, `created_by_id`, `created_by_type`, or `entity_id`, **When** the proposal is created, **Then** every one of those values is ignored: status is `draft` (set only via the StateMachine), `grand_total` is recomputed server-side, `created_by_*` is derived from `UserContextInterface`, and the linkage/timestamp fields are null — asserted by an API test that POSTs a hostile body
 - [ ] **Given** the service signature, **When** reviewed, **Then** the webapi route binds `ProposalCreateRequestInterface` (client-settable fields only: name, customer_id, store_id, customer_reference, expires_at, fees) — never `ProposalInterface`, whose setters would otherwise be mass-assignable by `ServiceInputProcessor`
 
+## Acceptance Criteria (added — Stage 5 security review of bolt 003: actor spoofing)
+
+- [ ] **Given** any service method that builds a `TransitionContext`, **When** reviewed, **Then** the actor id comes ONLY from a trusted source — `Magento\Authorization\Model\UserContextInterface` / the webapi token for customers, the admin auth session for admins — and NEVER from a request body, query parameter, or any caller-supplied field. `TransitionContext::admin()/customer()/integration()` are plain factories: nothing in the domain layer stops a caller claiming to be `admin:1`, so the trust boundary is here
+- [ ] **Given** a customer-plane request, **When** it drives any transition, **Then** an API test proves it cannot produce an admin-typed or system-typed audit record (the audit trail's `who` is only as trustworthy as this)
+
 ## Technical Notes
 
 - Implement against `ProposalManagementInterface` declared in the `SalesProposalApi\Api` namespace; concrete class in the `SalesProposal` domain module wired via di.xml preference. Constructor injection only.

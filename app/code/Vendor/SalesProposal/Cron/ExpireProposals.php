@@ -65,14 +65,41 @@ class ExpireProposals
      */
     public function execute(): void
     {
+        // Rows already tried in this run. Re-querying is what makes paging correct, but a row that
+        // cannot be transitioned stays in the candidate set forever, and without this it would be
+        // re-fetched and re-logged on every iteration: a hundred corrupt rows would write a hundred
+        // thousand error lines in one tick and drown the operational log. Each row gets one attempt
+        // per sweep, and the next sweep tries again.
+        $attempted = [];
+
         for ($iteration = 0; $iteration < $this->maxIterations; $iteration++) {
             $candidates = $this->fetchCandidates();
             if ($candidates === []) {
                 return;
             }
 
+            $fresh = 0;
             foreach ($candidates as $proposal) {
+                $proposalId = (int)$proposal->getEntityId();
+                if (isset($attempted[$proposalId])) {
+                    continue;
+                }
+
+                $attempted[$proposalId] = true;
+                $fresh++;
                 $this->expire($proposal);
+            }
+
+            // Nothing new in a whole page: every remaining candidate is one this run already failed
+            // on, so re-querying can only produce the same rows again. Each has already been logged
+            // with its own cause; this line tells the operator the sweep is leaving them behind.
+            if ($fresh === 0) {
+                $this->logger->warning(
+                    'Sales proposal expiry sweep stopped: every remaining candidate failed in this run.',
+                    ['attempted' => count($attempted), 'page_size' => $this->pageSize]
+                );
+
+                return;
             }
 
             // A short page means the candidate set is exhausted; nothing left to re-query for.

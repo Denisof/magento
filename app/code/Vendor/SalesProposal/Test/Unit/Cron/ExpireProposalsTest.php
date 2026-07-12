@@ -167,10 +167,17 @@ class ExpireProposalsTest extends TestCase
     }
 
     /**
-     * A row that refuses to leave the candidate set — every transition failing, forever — would spin the
-     * re-query loop indefinitely. The iteration bound stops it, and says so out loud.
+     * A row that refuses to leave the candidate set gets exactly one attempt per sweep — not one per
+     * iteration.
+     *
+     * Re-querying is what makes the paging correct, but a corrupt row stays in the candidate set
+     * forever, so it comes back on every re-query. Without the attempted-set, a full page of unfixable
+     * rows would be retried until the iteration bound and log an error every single time: a hundred bad
+     * rows would write a hundred thousand error lines in one tick and drown the operational log for
+     * everything else. So each row is tried once, and when a whole page turns out to be rows this run
+     * has already failed on, the sweep stops re-querying and leaves them for the next tick.
      */
-    public function testTheIterationBoundStopsARowThatNeverLeavesTheCandidateSet(): void
+    public function testAStuckRowIsTriedOncePerSweepRatherThanOncePerIteration(): void
     {
         $stuck = [$this->proposal(1), $this->proposal(2)];
         $searchResults = $this->createMock(ProposalSearchResultsInterface::class);
@@ -181,9 +188,11 @@ class ExpireProposalsTest extends TestCase
         $this->stateMachine->method('transition')
             ->willThrowException(new InvalidTransitionException(__('Corrupt row.')));
 
-        // 3 iterations x 2 rows: bounded, not infinite.
-        $this->proposalRepository->expects($this->exactly(3))->method('getList');
-        $this->logger->expects($this->exactly(6))->method('error');
+        // Two rows, two failures — one error each, not one per iteration. The second query returns the
+        // same two rows, finds nothing new, and the sweep stops with a single warning saying it is
+        // leaving them behind, rather than grinding through its iteration bound re-logging them.
+        $this->proposalRepository->expects($this->exactly(2))->method('getList');
+        $this->logger->expects($this->exactly(2))->method('error');
         $this->logger->expects($this->once())->method('warning');
 
         $this->cron(2, 3)->execute();

@@ -1,6 +1,6 @@
 ---
-last_updated: 2026-07-11T22:45:00Z
-total_decisions: 6
+last_updated: 2026-07-12T01:35:00Z
+total_decisions: 9
 ---
 
 # Decision Index
@@ -17,6 +17,30 @@ Use this to find relevant prior decisions when working on related features.
 ---
 
 ## Decisions
+
+### ADR-009: Expiry is decided by a predicate and persisted by a cron — two mechanisms, one fact
+- **Status**: accepted
+- **Date**: 2026-07-12
+- **Bolt**: 003-proposal-domain (proposal-domain)
+- **Path**: `bolts/003-proposal-domain/adr-009-expiry-decided-by-predicate-persisted-by-cron.md`
+- **Summary**: The stored `expired` status is for *querying* (index-backed listings and sweeps); `ExpiryChecker` is for *deciding* (between expiry and the next cron tick, the row still says `open`, and a withdrawn price must not be purchasable in that window). The cron persists expiry through the StateMachine — never a direct UPDATE.
+- **Read when**: Checking whether a proposal is expired anywhere (use `ExpiryChecker`, never `status === 'expired'`); implementing the enable pre-check or the guard; touching the cron sweep; wondering why expiry appears to be handled twice.
+
+### ADR-008: Self-transitions are illegal; idempotency belongs to the service layer
+- **Status**: accepted
+- **Date**: 2026-07-12
+- **Bolt**: 003-proposal-domain (proposal-domain)
+- **Path**: `bolts/003-proposal-domain/adr-008-no-self-transitions.md`
+- **Summary**: `transition($p, $p->getStatus())` throws. A no-op self-transition would fire a real event and write a real audit line for a state change that never happened. FR-6's idempotent re-enable is handled by the materializer ("already activated ⇒ switch the cart back"), not by the machine pretending.
+- **Read when**: You hit `InvalidTransitionException: activated → activated` (fix the caller, not the matrix); implementing re-enable idempotency; handling the expiration cron's race-loser; adding any status to the transition matrix.
+
+### ADR-007: Events dispatch after commit; the audit trail fails soft
+- **Status**: accepted
+- **Date**: 2026-07-12
+- **Bolt**: 003-proposal-domain (proposal-domain)
+- **Path**: `bolts/003-proposal-domain/adr-007-dispatch-after-commit-audit-fails-soft.md`
+- **Summary**: The event fires only after the repository commits, so observers never see a status that doesn't exist and a failed save announces nothing — accepting a small dual-write gap instead of building a transactional outbox. An unwritable audit log reports to the operational logger and is swallowed: a transition is not rolled back because a log line failed (the opposite would be right for a financial ledger).
+- **Read when**: Adding an observer (they are for *reacting*; anything that must not be lost belongs inside the transaction); changing dispatch order in the state machine; asked whether the audit trail is guaranteed (it is best-effort); considering an outbox.
 
 ### ADR-006: `getList()` returns root-level fields only — listings never hydrate items
 - **Status**: accepted

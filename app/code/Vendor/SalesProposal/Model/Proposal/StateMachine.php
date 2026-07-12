@@ -12,6 +12,7 @@ use Vendor\SalesProposal\Model\Event\ProposalExpiredPayload;
 use Vendor\SalesProposal\Model\Event\ProposalOpenedPayload;
 use Vendor\SalesProposal\Model\Event\ProposalOrderedPayload;
 use Vendor\SalesProposal\Model\Event\ProposalRevokedPayload;
+use Vendor\SalesProposal\Model\Expiry\ExpiryChecker;
 use Vendor\SalesProposalApi\Api\Data\ProposalInterface;
 use Vendor\SalesProposalApi\Api\Exception\InvalidTransitionException;
 use Vendor\SalesProposalApi\Api\ProposalRepositoryInterface;
@@ -59,7 +60,8 @@ class StateMachine
     public function __construct(
         private ProposalRepositoryInterface $proposalRepository,
         private ManagerInterface $eventManager,
-        private DateTime $dateTime
+        private DateTime $dateTime,
+        private ExpiryChecker $expiryChecker
     ) {
     }
 
@@ -79,18 +81,25 @@ class StateMachine
     ): ProposalInterface {
         $source = $proposal->getStatus();
 
+        // The clock is read once, here. A transition is one moment: the activated_at written to the
+        // row and the occurred_at carried by the event must be that same moment. Reading the clock
+        // again after step 3 would let a save that straddles a second boundary put two different
+        // times on one event, and the audit line would then disagree with the row it describes.
+        $now = $this->nowUtc();
+
         // 1. Validate: the stored status is unchanged if this throws.
         $this->assertTransitionAllowed($source, $target);
+        $this->assertNotActivatingAnExpiredProposal($proposal, $target);
 
         // 2. Stamp the facts this transition carries onto the aggregate.
-        $this->stamp($proposal, $source, $target, $context);
+        $this->stamp($proposal, $source, $target, $context, $now);
         $proposal->setStatus($target);
 
         // 3. Persist. A CouldNotSaveException propagates with its cause chained, and step 4 never runs.
         $saved = $this->proposalRepository->save($proposal);
 
         // 4. Dispatch, exactly once, only now that the change is committed.
-        $payload = $this->createPayload($saved, $target, $context);
+        $payload = $this->createPayload($saved, $target, $context, $this->toIso8601($now));
         $this->eventManager->dispatch($payload->getEventName(), ['payload' => $payload]);
 
         return $saved;
@@ -119,6 +128,39 @@ class StateMachine
     }
 
     /**
+     * Refuse to activate a proposal whose expiry has passed, even though the row still says "open".
+     *
+     * The matrix alone cannot express this. Between the moment a proposal expires and the moment the
+     * sweep next runs, its stored status is still `open`, so `open -> activated` looks perfectly legal
+     * — and activating it would materialize a price the business already withdrew into a locked cart,
+     * and from there into a real order. ADR-009 says the predicate decides expiry and the cron merely
+     * records it; this is where that decision is enforced, in the one class that writes status, rather
+     * than left to every caller to remember a pre-check.
+     *
+     * Only activation is refused. `open -> expired` is how the sweep records the fact, and
+     * `open -> revoked` must stay open to a sales rep withdrawing an offer the cron has not swept yet.
+     *
+     * @throws InvalidTransitionException
+     */
+    private function assertNotActivatingAnExpiredProposal(ProposalInterface $proposal, string $target): void
+    {
+        if ($target !== ProposalInterface::STATUS_ACTIVATED) {
+            return;
+        }
+
+        if (!$this->expiryChecker->isExpired($proposal)) {
+            return;
+        }
+
+        throw new InvalidTransitionException(
+            __(
+                'This sales proposal expired on %1 and can no longer be activated.',
+                (string)$proposal->getExpiresAt()
+            )
+        );
+    }
+
+    /**
      * Write the timestamps and linkage this particular transition is responsible for.
      *
      * activated_at is the aggregate's own record of when it was materialized (bolt 001, invariant 6).
@@ -129,10 +171,11 @@ class StateMachine
         ProposalInterface $proposal,
         string $source,
         string $target,
-        TransitionContext $context
+        TransitionContext $context,
+        string $now
     ): void {
         if ($source === ProposalInterface::STATUS_OPEN && $target === ProposalInterface::STATUS_ACTIVATED) {
-            $proposal->setActivatedAt($this->nowUtc());
+            $proposal->setActivatedAt($now);
         }
 
         if ($source === ProposalInterface::STATUS_ACTIVATED && $target === ProposalInterface::STATUS_ORDERED) {
@@ -149,12 +192,12 @@ class StateMachine
     private function createPayload(
         ProposalInterface $proposal,
         string $target,
-        TransitionContext $context
+        TransitionContext $context,
+        string $occurredAt
     ): AbstractProposalEventPayload {
         $proposalId = (int)$proposal->getEntityId();
         $actorType = $context->getActorType();
         $actorId = $context->getActorId();
-        $occurredAt = $this->occurredAt();
         $quoteId = $proposal->getMaterializedQuoteId() ?? $context->getQuoteId();
 
         return match ($target) {
@@ -204,14 +247,15 @@ class StateMachine
     }
 
     /**
-     * Get the current moment as ISO 8601 UTC, for the event payload and the audit line it becomes.
+     * Render this transition's moment as ISO 8601 UTC, for the event payload and the audit line.
      *
-     * Derived from the same clock read as every other timestamp this class writes, and pinned to UTC
-     * explicitly rather than trusting the process default timezone.
+     * Takes the clock read the transition already made rather than reading it again: the same instant
+     * that is written to activated_at is the one the event carries. UTC is pinned explicitly rather
+     * than trusting the process default timezone.
      */
-    private function occurredAt(): string
+    private function toIso8601(string $nowUtc): string
     {
-        return (new \DateTimeImmutable($this->nowUtc(), new \DateTimeZone('UTC')))
+        return (new \DateTimeImmutable($nowUtc, new \DateTimeZone('UTC')))
             ->format(\DateTimeInterface::ATOM);
     }
 }

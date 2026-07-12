@@ -27,6 +27,11 @@ depends_on: [001-cart-lock-guard-service]
 - [ ] **Given** a normal (unlocked) quote passing through any seam, **When** the operation succeeds, **Then** no `salesproposal_modification_blocked` event and no audit line are produced
 - [ ] **Given** the audit log and the operational log, **When** a block is recorded, **Then** the audit JSON line goes to the dedicated audit log only — operational logging stays in a separate file (PSR-3, injected `LoggerInterface`, context arrays not interpolated strings)
 
+## Acceptance Criteria (added — Stage 5 security review of bolt 003)
+
+- [ ] **Given** the `operation` string carried by `ProposalModificationBlockedPayload`, **When** the guard dispatches a blocked-attempt event, **Then** `operation` comes from a fixed, guard-defined enum of seam names (e.g. `cart_item_save`, `coupon_set`) and is NEVER raw request input — it lands in the audit log, and free-text there is an injection surface (the formatter escapes it, but an unbounded attacker-controlled field in a compliance log is still wrong)
+- [ ] **Given** an actor for a blocked attempt, **When** the `TransitionContext`/payload is built, **Then** the actor is derived from the session/token, never from caller-supplied data (see unit 002 story 001 — same trust boundary)
+
 ## Technical Notes
 
 - Domain emits, audit listens (FR-15 pattern): the guard/block path dispatches the event; a dedicated observer subscribed to `salesproposal_modification_blocked` writes the audit line — seam plugins stay ≤3 lines and contain no logging or dispatch code themselves
