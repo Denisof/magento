@@ -101,9 +101,11 @@ class ExcludeMaterializedQuotesTest extends TestCase
 
     /**
      * The plugin returns null in both cases: the arguments are unchanged and CORE proceeds. All the
-     * resetting, the rule matching and the aggregation stay where they are — we re-implement none of
-     * it, which is why a free-shipping rule still applies (ADR-012: only ITEM discounts are excluded,
-     * because only item prices were negotiated).
+     * resetting, the rule matching and the aggregation stay where they are — we re-implement none of it.
+     *
+     * What core then does with the flag is core's business, and it is wider than FR-8 asked for: a
+     * no_discount item receives NO cart-rule benefit, free shipping included (ADR-012, corrected;
+     * proved in Test\Integration\Plugin\SalesRule\ExcludeMaterializedQuotesTest).
      */
     public function testThePluginAlwaysLetsCoreProceed(): void
     {
