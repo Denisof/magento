@@ -3,16 +3,21 @@ id: 005-proposal-management-api
 unit: 002-proposal-management-api
 intent: 001-immutable-quote-system
 type: simple-construction-bolt
-status: planned
+status: complete
 stories:
   - 004-sales-plane-rest-routes
   - 005-customer-mine-endpoints
-created: 2026-07-11T20:45:00Z
-started: null
-completed: null
+created: '2026-07-11T20:45:00Z'
+started: '2026-07-12T11:45:00Z'
+completed: '2026-07-12T16:21:48Z'
 current_stage: null
-stages_completed: []
-
+stages_completed:
+  - name: plan
+    completed: '2026-07-12T11:50:00Z'
+    artifact: implementation-plan.md
+  - name: implement
+    completed: '2026-07-12T13:30:00Z'
+    artifact: webapi.xml (10 routes), acl.xml (4 children), ProposalQuery, OwnershipValidator, EffectiveStatusProjector (269 unit tests)
 requires_bolts:
   - 004-proposal-management-api
 enables_bolts:
@@ -21,13 +26,11 @@ enables_bolts:
   - 013-proposal-frontend-hyva
 requires_units: []
 blocks: true
-
 complexity:
   avg_complexity: 2
   avg_uncertainty: 1
   max_dependencies: 1
   testing_scope: 2
-
 stories_execution:
   - group: 1
     parallel: true

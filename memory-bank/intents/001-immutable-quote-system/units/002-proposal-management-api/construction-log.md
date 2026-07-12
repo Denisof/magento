@@ -39,3 +39,35 @@ started: 2026-07-12T09:15:00Z
   Known gap (deliberate): a sales-plane refusal writes no audit line — the trail is
   proposal-scoped and a refused create() has no proposal to name. Noted for IMPROVEMENTS.
   Commits: 49b543b (services), 43517a3 (six fixes), 6d5f19f (tax class).
+- **2026-07-12T11:45:00Z**: 005-proposal-management-api started - Stage 1: Plan
+- **2026-07-12T15:00:00Z**: 005-proposal-management-api completed - All 3 stages done.
+  Delivered: webapi.xml (10 routes, both planes), acl.xml (4 children nested under the
+  umbrella), ProposalQueryInterface (the read contract, separate so ADR-010 keeps the
+  write contract identity-free), OwnershipValidator, EffectiveStatusProjector, and the
+  extension attributes carrying derived expiry.
+  Tests: **33 API functional (real HTTP) + 284 unit + 88 integration** green. The API
+  suite was proven non-vacuous by mutation: deleting the ownership assertion makes a
+  customer read a stranger's proposal (200 instead of 404).
+  **2 security findings, and they were the same mistake made twice** — a rule written
+  where only the customer plane passed, while the sales-plane routes bind straight to
+  the repository and sailed past both:
+  (1) derived expiry never reached the sales plane: GET /V1/sales-proposals/42 answered
+      "open" for an offer that had already expired — the exact trap the projector exists
+      to close, moved to the side a rep or an integration polls;
+  (2) a page of a million rows was answered in full (a limiter counts requests, not the
+      cost of one enormous one).
+  Both rules now sit on the REPOSITORY, the one door every read goes through, so a route
+  added later cannot forget them.
+  Verified over real HTTP: the existence oracle is closed (foreign and nonexistent
+  proposals answer byte-identically); filter injection is neutralized (a customer forcing
+  customer_id=<someone else> still gets only their own); the hostile body is REFUSED, not
+  ignored — "Status" is not supported — because the request contract has no such setter.
+  Corrections to my own plan: route ordering was superstition (Rest\Config ksorts, so
+  document order is discarded); ACL refusal is 401, not 403; @return docblocks are
+  mandatory on Api contracts or setup:upgrade fails.
+  Known gap (recorded, not half-fixed): a customer sees created_by_id/created_by_type and
+  internal linkage ids on their own proposal. The fix is a customer-facing read model, not
+  scrubbing the identity-mapped instance — which is the very mutation this bolt avoided.
+  Core-wide leak for the README: developer mode attaches a stack trace that names the
+  thrower, distinguishing the two 404s. Production mode does not.
+  Commits: bb365f1 (REST surface), c6c368f (both fixes).

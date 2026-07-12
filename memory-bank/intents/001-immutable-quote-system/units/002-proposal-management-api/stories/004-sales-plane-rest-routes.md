@@ -3,12 +3,14 @@ id: 004-sales-plane-rest-routes
 unit: 002-proposal-management-api
 intent: 001-immutable-quote-system
 story_type: api
-status: ready
+status: complete
 priority: must
-created: 2026-07-11T20:40:00Z
+created: '2026-07-11T20:40:00Z'
 assigned_bolt: 005-proposal-management-api
-implemented: false
-depends_on: [001-create-proposal-service, 002-draft-item-management]
+implemented: true
+depends_on:
+  - 001-create-proposal-service
+  - 002-draft-item-management
 ---
 
 # Story: 004-sales-plane-rest-routes
