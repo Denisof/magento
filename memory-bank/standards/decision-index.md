@@ -1,6 +1,6 @@
 ---
-last_updated: 2026-07-12T01:35:00Z
-total_decisions: 9
+last_updated: 2026-07-12T09:35:00Z
+total_decisions: 11
 ---
 
 # Decision Index
@@ -17,6 +17,22 @@ Use this to find relevant prior decisions when working on related features.
 ---
 
 ## Decisions
+
+### ADR-011: Domain exceptions carry an error code; HTTP status is decided at the edge
+- **Status**: accepted
+- **Date**: 2026-07-12
+- **Bolt**: 004-proposal-management-api (proposal-management-api)
+- **Path**: `bolts/004-proposal-management-api/adr-011-error-codes-in-the-domain-http-status-at-the-edge.md`
+- **Summary**: The same services are called by REST, the Hyvä controller and the CLI, and only one has HTTP — so domain exceptions carry a stable `error_code` and a single webapi-area plugin maps them to 400/409/404. The 400-vs-409 split is a real contract: 400 means "your payload is wrong, do not retry"; 409 means "the payload was fine, the world moved".
+- **Read when**: Adding a domain exception (it needs a mapping, or it silently becomes a 400); choosing an HTTP status for an error; adding or renaming an `error_code` (they are public API, additive-only); handling errors in the storefront controller (it wants the raw domain exception, not a webapi type).
+
+### ADR-010: The actor is not a parameter — services resolve identity, they do not accept it
+- **Status**: accepted
+- **Date**: 2026-07-12
+- **Bolt**: 004-proposal-management-api (proposal-management-api)
+- **Path**: `bolts/004-proposal-management-api/adr-010-the-actor-is-not-a-parameter.md`
+- **Summary**: `TransitionContext::admin()` performs no authentication and cannot — so the service methods take no actor argument at all. Identity is resolved inside, from `UserContextInterface`, and an unresolvable identity is refused rather than logged as "unknown". An actor that cannot be passed cannot be forged.
+- **Read when**: Adding a method to `ProposalManagement` or any service that transitions a proposal; tempted to add `$actor` "for testability" or for a CLI caller (use a named system entry point instead — the moment `?TransitionContext $actor = null` appears on `open()`, this ADR is void); building the guard's blocked-attempt actor (unit 004); writing tests that need an identity (mock `UserContextInterface`).
 
 ### ADR-009: Expiry is decided by a predicate and persisted by a cron — two mechanisms, one fact
 - **Status**: accepted

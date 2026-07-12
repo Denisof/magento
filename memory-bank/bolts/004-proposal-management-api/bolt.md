@@ -3,30 +3,42 @@ id: 004-proposal-management-api
 unit: 002-proposal-management-api
 intent: 001-immutable-quote-system
 type: ddd-construction-bolt
-status: planned
+status: complete
 stories:
   - 001-create-proposal-service
   - 002-draft-item-management
   - 003-service-validation-errors
-created: 2026-07-11T20:45:00Z
-started: null
-completed: null
+created: '2026-07-11T20:45:00Z'
+started: '2026-07-12T09:15:00Z'
+completed: '2026-07-12T10:26:09Z'
 current_stage: null
-stages_completed: []
-
+stages_completed:
+  - name: domain-model
+    completed: '2026-07-12T09:20:00Z'
+    artifact: ddd-01-domain-model.md
+  - name: technical-design
+    completed: '2026-07-12T09:30:00Z'
+    artifact: ddd-02-technical-design.md
+  - name: adr-analysis
+    completed: '2026-07-12T09:35:00Z'
+    artifact: adr-010-the-actor-is-not-a-parameter.md, adr-011-error-codes-in-the-domain-http-status-at-the-edge.md
+  - name: implement
+    completed: '2026-07-12T10:15:00Z'
+    artifact: ProposalManagement, ActorResolver, 2 validators, ErrorCode, request contracts, webapi error plugin (215 unit tests)
+  - name: test
+    completed: '2026-07-12T11:30:00Z'
+    artifact: ddd-03-test-report.md (249 unit + 88 integration; 6 review findings + 1 self-inflicted regression fixed)
 requires_bolts:
   - 003-proposal-domain
 enables_bolts:
   - 005-proposal-management-api
 requires_units: []
 blocks: true
-
 complexity:
   avg_complexity: 2
   avg_uncertainty: 1
   max_dependencies: 1
   testing_scope: 2
-
 stories_execution:
   - group: 1
     parallel: true
