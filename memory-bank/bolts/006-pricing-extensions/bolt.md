@@ -11,7 +11,7 @@ stories:
 created: 2026-07-11T20:45:00Z
 started: 2026-07-12T15:15:00Z
 completed: null
-current_stage: adr-analysis  # PAUSED: bolt 015 (linkage integrity) executes first — its defects were found here
+current_stage: adr-analysis
 stages_completed:
   - name: domain-model
     completed: 2026-07-12T15:50:00Z

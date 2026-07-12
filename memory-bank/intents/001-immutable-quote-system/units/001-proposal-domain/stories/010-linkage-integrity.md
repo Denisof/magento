@@ -3,12 +3,13 @@ id: 010-linkage-integrity
 unit: 001-proposal-domain
 intent: 001-immutable-quote-system
 story_type: module
-status: ready
+status: complete
 priority: must
-created: 2026-07-12T17:15:00Z
+created: '2026-07-12T17:15:00Z'
 assigned_bolt: 015-proposal-domain
-implemented: false
-depends_on: [005-proposal-repository]
+implemented: true
+depends_on:
+  - 005-proposal-repository
 ---
 
 # Story: 010-linkage-integrity

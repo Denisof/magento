@@ -3,13 +3,13 @@ id: 015-proposal-domain
 unit: 001-proposal-domain
 intent: 001-immutable-quote-system
 type: ddd-construction-bolt
-status: in-progress
+status: complete
 stories:
   - 010-linkage-integrity
 created: '2026-07-12T17:15:00Z'
 started: '2026-07-12T17:15:00Z'
-completed: null
-current_stage: implement
+completed: '2026-07-12T19:25:05Z'
+current_stage: null
 stages_completed:
   - name: domain-model
     completed: '2026-07-12T17:00:00Z'
@@ -20,7 +20,6 @@ stages_completed:
   - name: adr-analysis
     completed: '2026-07-12T17:00:00Z'
     artifact: adr-013-linkage-integrity.md (authored in bolt 006, where the defects were found)
-
 requires_bolts:
   - 002-proposal-domain
 enables_bolts:
@@ -28,13 +27,11 @@ enables_bolts:
   - 010-cart-lock-guard
 requires_units: []
 blocks: false
-
 complexity:
   avg_complexity: 2
   avg_uncertainty: 1
   max_dependencies: 2
   testing_scope: 2
-
 stories_execution:
   - group: 1
     parallel: false
