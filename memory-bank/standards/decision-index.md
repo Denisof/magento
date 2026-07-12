@@ -1,6 +1,6 @@
 ---
-last_updated: 2026-07-12T17:00:00Z
-total_decisions: 13
+last_updated: 2026-07-12T23:30:00Z
+total_decisions: 15
 ---
 
 # Decision Index
@@ -17,6 +17,22 @@ Use this to find relevant prior decisions when working on related features.
 ---
 
 ## Decisions
+
+### ADR-015: The lock is derived, the guard is stateless, and enforcement sits at the funnels
+- **Status**: accepted
+- **Date**: 2026-07-12
+- **Bolt**: 010-cart-lock-guard (cart-lock-guard)
+- **Path**: `bolts/010-cart-lock-guard/adr-015-the-lock-is-derived-and-enforced-at-the-funnels.md`
+- **Summary**: A quote is locked iff its proposal is `activated` — derived from the aggregate, never stored, so no flag can be forgotten. The guard is STATELESS (`assertMutable(int $quoteId, string $operation)`; the repository's identity map is the only cache) and plugs the narrowest funnel of each plane, never `CartRepository::save`, which cannot tell an offer change from a checkout step. Adds the seam FR-7 forgot: the storefront cart page (`Checkout\Model\Cart` + `UpdateItemQty` controller) bypasses `CartItemRepositoryInterface` entirely, and an unguarded storefront qty change makes core's `Quote\Item\Updater` wipe `custom_price`. Blocked attempts are recorded via a non-throwing audit-only actor path (guests recorded, never refused-to-record).
+- **Read when**: Adding any new cart mutation path (which funnel does it flow through?); tempted to cache lock state or store a lock flag; adding a plugin on the quote persistence layer; wiring bolt 011's login-merge/admin seams; handling GraphQL or Multishipping later; wondering why the guard takes an id and not a quote.
+
+### ADR-014: Rate limiting rides core Backpressure — we register, we do not enforce
+- **Status**: accepted
+- **Date**: 2026-07-12
+- **Bolt**: 012-api-rate-limiting (api-rate-limiting)
+- **Path**: `bolts/012-api-rate-limiting/adr-014-rate-limiting-rides-core-backpressure.md`
+- **Summary**: Core already enforces sliding-window limits pre-dispatch on both REST auth planes with per-identity Redis keys and built-in fail-open (`RequestValidator::checkBackpressure()` → 429). The module registers an extractor + thresholds and adds only what core lacks: the `Retry-After` header and throttle auditing — which MUST live in the response plugin because the 429 fires before any service runs, so no domain event can ever announce it. `limit <= 0` normalizes to unlimited (core's literal 0 means "reject request #1"). Default enabled with a Redis-aware extractor that returns null on Redis-less stacks (no per-request log spam, no accidental enforcement gap in production). Throttle audit is sampled per (identity, bucket, window slot) so the audit log cannot become the DoS amplifier.
+- **Read when**: Adding a new webapi route (it needs a bucket); changing rate-limit config semantics; tempted to build a counter/limiter of our own; wondering why 429s carry no module error_code or why a dev stack shows no limiting; auditing high-volume rejection paths anywhere (sample, don't amplify).
 
 ### ADR-013: Linkage integrity — no FKs into core, an ordered proposal cannot be deleted, and a deleted proposal takes its cart with it
 - **Status**: accepted
@@ -74,6 +90,7 @@ Use this to find relevant prior decisions when working on related features.
 - **Path**: `bolts/003-proposal-domain/adr-007-dispatch-after-commit-audit-fails-soft.md`
 - **Summary**: The event fires only after the repository commits, so observers never see a status that doesn't exist and a failed save announces nothing — accepting a small dual-write gap instead of building a transactional outbox. An unwritable audit log reports to the operational logger and is swallowed: a transition is not rolled back because a log line failed (the opposite would be right for a financial ledger).
 - **Read when**: Adding an observer (they are for *reacting*; anything that must not be lost belongs inside the transaction); changing dispatch order in the state machine; asked whether the audit trail is guaranteed (it is best-effort); considering an outbox.
+- **Amended 2026-07-12 (bolt 007 design gate)**: when a caller wraps the state machine in an OUTER transaction (the materializer's deactivate → build → link → verify → transition), the `salesproposal_activated` dispatch happens one statement before the outer `commit()` — a bounded deviation from strict dispatch-after-commit, accepted because atomicity of the materialization is the stronger constraint and the exposure window is the same final-commit gap this ADR already tolerates.
 
 ### ADR-006: `getList()` returns root-level fields only — listings never hydrate items
 - **Status**: accepted
