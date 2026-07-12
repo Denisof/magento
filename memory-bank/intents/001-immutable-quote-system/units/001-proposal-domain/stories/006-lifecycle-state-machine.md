@@ -3,12 +3,13 @@ id: 006-lifecycle-state-machine
 unit: 001-proposal-domain
 intent: 001-immutable-quote-system
 story_type: module
-status: ready
+status: complete
 priority: must
-created: 2026-07-11T20:40:00Z
+created: '2026-07-11T20:40:00Z'
 assigned_bolt: 003-proposal-domain
-implemented: false
-depends_on: [004-proposal-models-and-resources]
+implemented: true
+depends_on:
+  - 004-proposal-models-and-resources
 ---
 
 # Story: 006-lifecycle-state-machine

@@ -3,12 +3,13 @@ id: 008-audit-trail-observer
 unit: 001-proposal-domain
 intent: 001-immutable-quote-system
 story_type: module
-status: ready
+status: complete
 priority: must
-created: 2026-07-11T20:40:00Z
+created: '2026-07-11T20:40:00Z'
 assigned_bolt: 003-proposal-domain
-implemented: false
-depends_on: [007-domain-events]
+implemented: true
+depends_on:
+  - 007-domain-events
 ---
 
 # Story: 008-audit-trail-observer

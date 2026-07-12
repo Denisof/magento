@@ -3,12 +3,13 @@ id: 009-expiration-cron
 unit: 001-proposal-domain
 intent: 001-immutable-quote-system
 story_type: cron
-status: ready
+status: complete
 priority: must
-created: 2026-07-11T20:40:00Z
+created: '2026-07-11T20:40:00Z'
 assigned_bolt: 003-proposal-domain
-implemented: false
-depends_on: [006-lifecycle-state-machine]
+implemented: true
+depends_on:
+  - 006-lifecycle-state-machine
 ---
 
 # Story: 009-expiration-cron

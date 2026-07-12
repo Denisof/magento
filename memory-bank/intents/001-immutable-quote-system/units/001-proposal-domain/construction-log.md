@@ -67,3 +67,30 @@ started: 2026-07-11T21:05:00Z
   repository, which must not fire domain events on incidental saves.
   Commits: 52331e9 (schema/models/repo), bffd040 (data-loss fix + index),
   c278447 (reset), 4d49a6a (integration tests).
+- **2026-07-12T01:15:00Z**: 003-proposal-domain started - Stage 1: Domain Model
+- **2026-07-12T09:00:00Z**: 003-proposal-domain completed - All 5 stages done.
+  **UNIT 001 COMPLETE** (all 3 bolts, all 9 stories).
+  Delivered: StateMachine (sole status writer, 6x6 matrix), TransitionContext,
+  7 typed event payloads, audit observer + formatter + handler + virtualType,
+  ExpiryChecker, batched expiry cron. ADR-007 (dispatch after commit, audit fails
+  soft), ADR-008 (no self-transitions), ADR-009 (predicate decides expiry, cron
+  persists it).
+  Tests: 114 unit + 41 integration green. Dispatch-after-commit proven by a real
+  observer that reloads from the DB inside the event and sees the new status.
+  Audit trail exercised through the real logger wiring; log-injection closed.
+  **5 defects found by review and fixed:**
+  (1) CRITICAL — the expiry guarantee was enforced by convention: StateMachine never
+      consulted ExpiryChecker, so open->activated was unconditionally legal and a
+      withdrawn price could be activated in the window before the sweep. Now refused
+      in the one class that writes status;
+  (2) two clock reads per transition — the row's activated_at and the event's
+      occurred_at could straddle a second boundary;
+  (3) audit evasion — JSON_THROW_ON_ERROR + fail-soft meant an unencodable value
+      deleted the whole record; now the field degrades and the record survives;
+  (4) cron log-flood — a stuck row was re-logged every iteration (~100k lines/tick);
+  (5) audit key collision — payload context could rename the action it reported.
+  Propagated: actor-spoofing ACs to unit 002 story 001 and unit 004 story 003
+  (actors from token/session only; `operation` from a fixed enum, never raw input).
+  Env note: the integration sandbox caches events.xml/di.xml — any bolt changing them
+  must clear dev/tests/integration/tmp/sandbox-*/var/cache or its tests will lie.
+  Commits: 8da5707 (lifecycle), 83dca7a (expiry guard + 3 fixes), 66ab460 (integration).
