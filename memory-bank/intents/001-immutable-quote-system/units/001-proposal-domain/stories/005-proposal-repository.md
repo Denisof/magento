@@ -28,6 +28,14 @@ depends_on:
 - [ ] **Given** `getByQuoteId(int $quoteId)`, **When** called for a materialized quote, **Then** the linked proposal is returned via the indexed `materialized_quote_id` column in ≤1 query, `null` is returned when no proposal links to the quote, and a repeat call in the same request issues no query (request-cached, including cached null results)
 - [ ] **Given** `save()` or the identity map, **When** an entity is saved or deleted, **Then** the identity map entry (by ID and by quote ID) is updated/invalidated so no stale instance is ever served within the request
 
+## Acceptance Criteria (added — ADR-013, 2026-07-12)
+
+- [ ] **Given** a proposal with an `order_id`, **When** `delete()` or `deleteById()` is called, **Then** it is REFUSED with `CouldNotDeleteException` and the row survives — the order's `base_grand_total` carries the proposal's fee, whose explanation lives only on the proposal
+- [ ] **Given** a proposal with a materialized quote and NO order, **When** it is deleted, **Then** the proposal AND its quote are deleted together. This is a SECURITY rule: the guard decides lock state via `getByQuoteId()`, so deleting an `activated` proposal alone would leave the customer's cart *unlocked*, and a qty change then wipes `custom_price` through core's `Quote\Item\Updater` — one call that drops the negotiated prices out of a live cart
+- [ ] **Given** a draft/open/revoked/expired proposal with neither quote nor order, **When** it is deleted, **Then** it is deleted normally
+- [ ] **Given** `getByOrderId(int $orderId)`, **When** called, **Then** it returns the linked proposal via the indexed `order_id` column in ≤1 query, returns `null` for an ordinary (never-negotiated) order, and caches BOTH answers for the request — most orders in a store were never negotiated, so the negative answer is the one that must be cheap
+- [ ] **Given** the schema, **When** inspected, **Then** `order_id` carries the `SALES_PROPOSAL_ORDER_ID` index and there is still **no foreign key into any core table** (ADR-013: `CleanExpiredQuotes` deletes quotes on a schedule; an FK would cascade that cron into our proposals or break it)
+
 ## Technical Notes
 
 - Implements `Vendor\SalesProposalApi\Api\ProposalRepositoryInterface` (story 002 preference); `getByQuoteId(): ?ProposalInterface` is part of the contract — shared source of truth for units 003/004/005 (materializer linkage, guard lock lookup)

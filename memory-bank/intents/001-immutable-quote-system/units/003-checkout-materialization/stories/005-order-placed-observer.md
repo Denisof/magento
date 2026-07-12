@@ -29,6 +29,8 @@ depends_on: []
 
 ## Acceptance Criteria (added — ADR-012)
 
+- [ ] **Given** an order placed from a proposal, **When** it is read through `OrderRepositoryInterface`, **Then** it carries `extension_attributes.sales_proposal_id` and `extension_attributes.sales_proposal` — the order can name the offer it came from, with NO column added to `sales_order` (ADR-013). A list of 50 orders costs ONE proposal query, not 50
+- [ ] **Given** an ordinary order that was never negotiated, **When** it is read, **Then** neither attribute is set (not set to empty values)
 - [ ] **Given** a proposal in `ordered` status, **When** `ProposalRepository::delete()` or `deleteById()` is called, **Then** it is REFUSED. The order's grand total contains the proposal's fee, and the fee LINE on the order is rendered from the proposal via the `order_id` linkage (no column was added to `sales_order` — ADR-002/ADR-012). Delete the proposal and the order keeps a charge its display can no longer explain.
 - [ ] **Given** an order placed from a materialized quote in a store with tax, **When** the order totals are inspected, **Then** `base_subtotal + fee` equals the proposal total and `base_grand_total` additionally carries tax and shipping — the fee reached the order through `fieldset.xml`'s quote → order copy of `base_grand_total`, with no core-table change
 

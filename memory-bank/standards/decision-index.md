@@ -1,6 +1,6 @@
 ---
-last_updated: 2026-07-12T15:45:00Z
-total_decisions: 12
+last_updated: 2026-07-12T17:00:00Z
+total_decisions: 13
 ---
 
 # Decision Index
@@ -17,6 +17,14 @@ Use this to find relevant prior decisions when working on related features.
 ---
 
 ## Decisions
+
+### ADR-013: Linkage integrity — no FKs into core, an ordered proposal cannot be deleted, and a deleted proposal takes its cart with it
+- **Status**: accepted
+- **Date**: 2026-07-12
+- **Bolt**: 006-pricing-extensions (pricing-extensions)
+- **Path**: `bolts/006-pricing-extensions/adr-013-linkage-integrity.md`
+- **Summary**: `Magento\Sales\Cron\CleanExpiredQuotes` deletes quotes on a schedule, so an FK from `sales_proposal` into `quote` would either let that cron delete negotiated offers (CASCADE) or break quote cleanup store-wide (RESTRICT) — which is why exactly one module in the codebase FKs into `quote`, and it is `Magento_Quote` itself. Links stay plain indexed columns, enforced at the repository. **Delete rule**: a proposal with an order is refused (the order's total carries a fee only the proposal explains); a proposal without one is deleted **together with its materialized quote** — because deleting it alone would leave the cart UNLOCKED, and a qty change then wipes `custom_price`. The order names its proposal through **extension attributes**, not a core column, batch-loaded so the order grid does not N+1.
+- **Read when**: Adding a foreign key anywhere near a core table (don't); implementing `delete()`/`deleteById()`; implementing re-enable (the cart may be GONE — re-materialize, don't assume it is there); wondering how an order finds its proposal; asked to purge/anonymise proposals (an ordered one cannot be deleted); tempted to add `salesproposal_id` to `sales_order`.
 
 ### ADR-012: Immutability is about the offer, not the transaction — and the verification pins the negotiated money
 - **Status**: accepted

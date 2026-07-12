@@ -72,8 +72,21 @@ FR-8, FR-11, FR-13 and the currency/tax decisions below.
 
 ### FR-4: Full Repository Contract
 - **Description**: `ProposalRepositoryInterface` implements `get`, `getList(SearchCriteria)`,
-  `save`, `delete`, `deleteById` with filters, pagination, and sorting. Request-scope
-  identity map caches repeated `get()` and guard lookups within a request.
+  `save`, `delete`, `deleteById`, `getByQuoteId`, `getByOrderId` with filters, pagination, and
+  sorting. Request-scope identity map caches repeated `get()` and both linkage lookups within a
+  request (negative answers cached — most carts and most orders were never negotiated).
+  **Deletion is conditional (ADR-013)**:
+  - a proposal with an `order_id` **cannot be deleted** — the order's `base_grand_total` contains its
+    fee, whose explanation lives only on the proposal;
+  - a proposal without an order **can** be deleted, and **its materialized quote is deleted with it**.
+    This is a security rule, not housekeeping: the cart lock guard decides lock state by asking
+    `getByQuoteId()`, so deleting an `activated` proposal would leave the customer's cart *unlocked*,
+    and a qty change then wipes `custom_price` via core's `Quote\Item\Updater` — one call that drops
+    the negotiated prices out of a live cart. Cascading the delete leaves no cart to unlock.
+  **Resulting invariant: a materialized quote exists only while its proposal exists.**
+  The reverse is not true and needs no rule: Magento may delete the *quote* at any time
+  (`Magento\Sales\Cron\CleanExpiredQuotes` does so on a schedule); the proposal then keeps a dead
+  link and there is simply no cart to unlock.
 - **Acceptance Criteria**: Integration tests cover CRUD and `getList` with filter
   (customer_id, status), pagination, and sort; second `get()` for the same ID within a
   request issues no additional query.
@@ -123,7 +136,9 @@ FR-8, FR-11, FR-13 and the currency/tax decisions below.
   have aborted and no customer could accept an offer**. The verification pins the
   *negotiated* money, which is the money the module exists to protect; tax and shipping
   are Magento's to add on top.
-  Re-enable is idempotent (switches the already-materialized cart back to active).
+  Re-enable is idempotent: it switches the already-materialized cart back to active — **or
+  re-materializes a fresh one when that cart no longer exists** (ADR-013). Magento deletes old quotes
+  on a schedule, so "the cart is still there" is not an assumption the flow may make.
 - **Acceptance Criteria**: Integration test with differing display currency proves
   `quote_item.base_price` equals the negotiated base price and that
   `quote.base_subtotal + fee segment` equals the proposal total after full
@@ -195,8 +210,16 @@ FR-8, FR-11, FR-13 and the currency/tax decisions below.
   fixed. On order placement an observer transitions the proposal `activated → ordered`,
   stores `order_id`; the lock releases naturally (quote becomes inactive).
   The fee reaches the order without a single new column on a core table: it is summed into
-  `quote.base_grand_total`, which `fieldset.xml` copies quote → order, and the fee *line*
-  is rendered from the proposal itself via the `order_id` linkage the module already owns.
+  `quote.base_grand_total`, which `fieldset.xml` copies quote → order.
+  **The order references its proposal through extension attributes, not a column (ADR-013)**:
+  `OrderInterface::getExtensionAttributes()->getSalesProposalId()` and `->getSalesProposal()`,
+  populated by a plugin on `OrderRepositoryInterface` and **batch-loaded** on `getList()` so the admin
+  order grid does not N+1. Backed by the `SALES_PROPOSAL_ORDER_ID` index and a request-cached
+  `getByOrderId()`. So `GET /V1/orders/:id` returns the order *with the offer it came from*, and the
+  fee line renders from data the order itself hands you.
+  No foreign key is used: `Magento\Sales\Cron\CleanExpiredQuotes` deletes quotes on a schedule, so an
+  FK into `quote` would either cascade that cron into deleting proposals or make it fail outright —
+  which is why exactly one module in the codebase FKs into `quote`, and it is `Magento_Quote` itself.
   Consequently a proposal in `ordered` status **cannot be deleted** — the order's total
   would keep a fee its display could no longer explain.
 - **Acceptance Criteria**: Integration test places an order from a materialized quote
@@ -367,6 +390,12 @@ observability) — not duplicated here.
   integrity snapshot only (not a pricing input)
 - `created_by` modeled as polymorphic pair `created_by_id` + `created_by_type`
   (admin / integration / customer)
+- **No foreign keys into core tables** (ADR-013). `materialized_quote_id` and `order_id` are plain
+  indexed columns. `Magento\Sales\Cron\CleanExpiredQuotes` deletes quotes on a schedule: an FK with
+  CASCADE would let that cron delete negotiated offers, and RESTRICT would break quote cleanup
+  store-wide. Exactly one module in the whole codebase FKs into `quote` — `Magento_Quote`, for its own
+  children. Integrity is enforced at the repository, which is the single door in and out of the
+  aggregate.
 - Plugins must be stateless, never mutate `$subject`, never plug classes of the same
   module; `ProposalLockedException` must extend exception types declared by the
   plugged core methods (`LocalizedException` family) to keep `@throws` compatibility

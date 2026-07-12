@@ -27,6 +27,12 @@ depends_on: [001-materializer-quote-build]
 - [ ] **Given** a re-enable of an activated proposal, **When** the switch completes, **Then** the proposal status remains `activated` — no illegal `activated → activated` transition is attempted through the StateMachine and no duplicate activation event fires
 - [ ] **Given** the re-enable path, **When** the existing materialized quote is re-activated, **Then** its items, custom prices, and fees are untouched (switch of active flag only — no rebuild, no re-collect drift)
 
+## Acceptance Criteria (CORRECTED — ADR-013, 2026-07-12)
+
+- [ ] **Given** an already-activated proposal whose materialized quote **still exists**, **When** the customer enables it again, **Then** that existing cart is switched back to active — no second quote
+- [ ] **Given** an already-activated proposal whose materialized quote **has been deleted** (Magento's `CleanExpiredQuotes` cron removes old quotes on a schedule — "the cart is still there" is NOT an assumption this flow may make), **When** the customer enables it again, **Then** a fresh quote is **re-materialized** and `materialized_quote_id` is relinked. The original wording — "switches the already-materialized cart back to active" — assumed a cart that may no longer exist
+- [ ] **Given** either path, **When** it completes, **Then** the proposal is still `activated` (no illegal self-transition — ADR-008) and the negotiated totals verify exactly as on first activation
+
 ## Technical Notes
 
 - Branch inside the materializer/enable service: proposal `activated` + `materialized_quote_id` present → active-cart switch path; proposal `open` → full materialization path (story 001)
