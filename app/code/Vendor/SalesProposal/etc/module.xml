@@ -4,6 +4,10 @@
     <module name="Vendor_SalesProposal">
         <sequence>
             <module name="Vendor_SalesProposalApi"/>
+            <module name="Magento_Authorization"/>
+            <module name="Magento_Catalog"/>
+            <module name="Magento_Customer"/>
+            <module name="Magento_Store"/>
         </sequence>
     </module>
 </config>

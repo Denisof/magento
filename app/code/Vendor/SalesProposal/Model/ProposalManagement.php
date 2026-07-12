@@ -1,0 +1,273 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Vendor\SalesProposal\Model;
+
+use Magento\Framework\Event\ManagerInterface;
+use Magento\Framework\Exception\LocalizedException;
+use Magento\Framework\Exception\NoSuchEntityException;
+use Magento\Framework\Stdlib\DateTime\DateTime;
+use Magento\Store\Model\StoreManagerInterface;
+use Vendor\SalesProposal\Model\Actor\ActorResolver;
+use Vendor\SalesProposal\Model\Event\ProposalCreatedPayload;
+use Vendor\SalesProposal\Model\Proposal\StateMachine;
+use Vendor\SalesProposal\Model\Validator\CreateRequestValidator;
+use Vendor\SalesProposal\Model\Validator\ItemRequestValidator;
+use Vendor\SalesProposalApi\Api\Data\ProposalCreateRequestInterface;
+use Vendor\SalesProposalApi\Api\Data\ProposalInterface;
+use Vendor\SalesProposalApi\Api\Data\ProposalItemInterfaceFactory;
+use Vendor\SalesProposalApi\Api\Exception\ProposalStateConflictException;
+use Vendor\SalesProposalApi\Api\ProposalManagementInterface;
+use Vendor\SalesProposalApi\Api\ProposalRepositoryInterface;
+
+/**
+ * The use-case layer: it decides which domain operation applies and hands it trustworthy inputs.
+ *
+ * Thin on purpose. The moment this class computes a total or writes a status, an invariant has escaped
+ * its home: money belongs to the repository (ADR-004), status belongs to the state machine (ADR-008),
+ * and identity belongs to the ActorResolver (ADR-010). What is left here is validation, mapping, and
+ * the draft-only rule.
+ *
+ * The one event this class dispatches itself is salesproposal_created. Creation is not a transition —
+ * draft is the initial state, not the target of a move — so the state machine never fires for it, and
+ * before this bolt nothing did: a proposal could be created and leave no audit record at all, a hole in
+ * FR-15. It is dispatched AFTER the save, for the same reason the state machine dispatches after commit
+ * (ADR-007): an observer must never be told about a proposal it cannot load. This is the only exception;
+ * every other event in the module belongs to the state machine, and a second exception must not be added.
+ */
+class ProposalManagement implements ProposalManagementInterface
+{
+    /**
+     * @param ProposalRepositoryInterface $proposalRepository
+     * @param ProposalFactory $proposalFactory
+     * @param ProposalItemInterfaceFactory $itemFactory
+     * @param CreateRequestValidator $createRequestValidator
+     * @param ItemRequestValidator $itemRequestValidator
+     * @param ActorResolver $actorResolver
+     * @param StateMachine $stateMachine
+     * @param StoreManagerInterface $storeManager
+     * @param ManagerInterface $eventManager
+     * @param DateTime $dateTime
+     */
+    public function __construct(
+        private ProposalRepositoryInterface $proposalRepository,
+        private ProposalFactory $proposalFactory,
+        private ProposalItemInterfaceFactory $itemFactory,
+        private CreateRequestValidator $createRequestValidator,
+        private ItemRequestValidator $itemRequestValidator,
+        private ActorResolver $actorResolver,
+        private StateMachine $stateMachine,
+        private StoreManagerInterface $storeManager,
+        private ManagerInterface $eventManager,
+        private DateTime $dateTime
+    ) {
+    }
+
+    /**
+     * Create a proposal in the draft status, persist it, and announce it.
+     *
+     * Nothing about money, status or identity comes from the request: the status is the draft literal
+     * (creation is not a transition), the creator comes from the authenticated user context, the
+     * currency is snapshotted from the store, and the grand total is computed by the repository on save.
+     *
+     * @inheritDoc
+     */
+    public function create(ProposalCreateRequestInterface $request): ProposalInterface
+    {
+        $this->createRequestValidator->validate($request);
+
+        $actor = $this->actorResolver->resolve();
+        $createdBy = $this->actorResolver->createdBy();
+
+        $proposal = $this->proposalFactory->create();
+        $proposal->setName($request->getName());
+        $proposal->setCustomerId($request->getCustomerId());
+        $proposal->setStoreId($request->getStoreId());
+        $proposal->setCustomerReference($request->getCustomerReference());
+        $proposal->setExpiresAt($request->getExpiresAt());
+        $proposal->setFees($request->getFees());
+        $proposal->setItems([]);
+        $proposal->setStatus(ProposalInterface::STATUS_DRAFT);
+        $proposal->setCreatedById($createdBy['id']);
+        $proposal->setCreatedByType($createdBy['type']);
+        $proposal->setCurrencyCode($this->baseCurrencyOf($request->getStoreId()));
+
+        $saved = $this->proposalRepository->save($proposal);
+
+        $this->eventManager->dispatch(
+            ProposalCreatedPayload::EVENT_NAME,
+            [
+                'payload' => new ProposalCreatedPayload(
+                    (int)$saved->getEntityId(),
+                    $actor->getActorType(),
+                    $actor->getActorId(),
+                    $this->nowIso8601(),
+                    $saved->getCustomerId()
+                ),
+            ]
+        );
+
+        return $saved;
+    }
+
+    /**
+     * Add items to a draft proposal, upserting by SKU.
+     *
+     * Upsert, not append: sending the same SKU twice — in one call or across two — yields ONE line, and
+     * the last qty, price and sort order win. Appending a duplicate line instead is what a sales rep
+     * would report as a bug, and it would make the grand total silently double-count a correction.
+     *
+     * @inheritDoc
+     */
+    public function addItems(int $proposalId, array $items): ProposalInterface
+    {
+        $proposal = $this->proposalRepository->get($proposalId);
+        $this->assertDraft($proposal, 'add items to');
+        $this->itemRequestValidator->validate($items);
+
+        $bySku = [];
+        foreach ($proposal->getItems() as $existing) {
+            $bySku[$existing->getSku()] = $existing;
+        }
+
+        foreach ($items as $request) {
+            $item = $bySku[$request->getSku()] ?? $this->itemFactory->create();
+            $item->setSku($request->getSku());
+            $item->setQty($request->getQty());
+            $item->setNegotiatedPrice($request->getNegotiatedPrice());
+            $item->setSortOrder($request->getSortOrder());
+            $bySku[$request->getSku()] = $item;
+        }
+
+        $proposal->setItems(array_values($bySku));
+
+        return $this->proposalRepository->save($proposal);
+    }
+
+    /**
+     * Remove one item from a draft proposal.
+     *
+     * @inheritDoc
+     */
+    public function removeItem(int $proposalId, int $itemId): ProposalInterface
+    {
+        $proposal = $this->proposalRepository->get($proposalId);
+        $this->assertDraft($proposal, 'remove items from');
+
+        $remaining = [];
+        $found = false;
+        foreach ($proposal->getItems() as $item) {
+            if ($item->getItemId() === $itemId) {
+                $found = true;
+                continue;
+            }
+
+            $remaining[] = $item;
+        }
+
+        if (!$found) {
+            throw new NoSuchEntityException(
+                __('Sales proposal "%1" has no item with ID "%2".', $proposalId, $itemId)
+            );
+        }
+
+        $proposal->setItems($remaining);
+
+        return $this->proposalRepository->save($proposal);
+    }
+
+    /**
+     * Publish a draft proposal, moving it to the open status.
+     *
+     * Three lines, and that is the whole point: the status field is not written here, no event is
+     * dispatched here, and an InvalidTransitionException is not caught here. Opening an already-open
+     * proposal is an error, not a no-op (ADR-008).
+     *
+     * @inheritDoc
+     */
+    public function open(int $proposalId): ProposalInterface
+    {
+        return $this->stateMachine->transition(
+            $this->proposalRepository->get($proposalId),
+            ProposalInterface::STATUS_OPEN,
+            $this->actorResolver->resolve()
+        );
+    }
+
+    /**
+     * Withdraw a draft or open proposal, moving it to the revoked status.
+     *
+     * @inheritDoc
+     */
+    public function revoke(int $proposalId): ProposalInterface
+    {
+        return $this->stateMachine->transition(
+            $this->proposalRepository->get($proposalId),
+            ProposalInterface::STATUS_REVOKED,
+            $this->actorResolver->resolve()
+        );
+    }
+
+    /**
+     * Not available yet.
+     *
+     * TODO (bolt 009 — checkout materialization): activation delegates to MaterializerInterface, which
+     * builds the native quote and drives the open -> activated transition. That interface deliberately
+     * has no preference until its own bolt ships (ADR-001), so injecting it here would break
+     * setup:di:compile today. Until then this method refuses loudly rather than half-working: a partial
+     * activation that stamped terms_accepted_at without materializing a cart would be worse than none.
+     *
+     * @inheritDoc
+     * @throws LocalizedException Always, until bolt 009 ships the materializer.
+     */
+    public function enable(int $proposalId, bool $acceptTerms): ProposalInterface
+    {
+        throw new LocalizedException(__('Proposal activation is not available yet.'));
+    }
+
+    /**
+     * Refuse an item mutation on anything that is not a draft.
+     *
+     * A conflict, not bad input (409, not 400 — ADR-011): the payload was fine, the proposal had simply
+     * moved on. That is the difference between "your integration is broken" and "you lost a race".
+     *
+     * @param string $operation What the caller was trying to do, for the message.
+     * @throws ProposalStateConflictException
+     */
+    private function assertDraft(ProposalInterface $proposal, string $operation): void
+    {
+        if ($proposal->getStatus() === ProposalInterface::STATUS_DRAFT) {
+            return;
+        }
+
+        throw new ProposalStateConflictException(
+            __(
+                'You cannot %1 sales proposal "%2" because it is %3, not a draft.',
+                $operation,
+                (int)$proposal->getEntityId(),
+                $proposal->getStatus()
+            ),
+            ErrorCode::PROPOSAL_NOT_DRAFT
+        );
+    }
+
+    /**
+     * Snapshot the store's base currency (CP1-D): read from the store, never from the client.
+     *
+     * @throws NoSuchEntityException When the store disappeared between validation and creation.
+     */
+    private function baseCurrencyOf(int $storeId): string
+    {
+        return (string)$this->storeManager->getStore($storeId)->getBaseCurrencyCode();
+    }
+
+    /**
+     * Get the current moment as ISO 8601 UTC, from Magento's clock.
+     */
+    private function nowIso8601(): string
+    {
+        return (new \DateTimeImmutable((string)$this->dateTime->gmtDate(), new \DateTimeZone('UTC')))
+            ->format(\DateTimeInterface::ATOM);
+    }
+}

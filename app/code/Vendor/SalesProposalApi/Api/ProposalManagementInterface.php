@@ -4,34 +4,47 @@ declare(strict_types=1);
 
 namespace Vendor\SalesProposalApi\Api;
 
+use Vendor\SalesProposalApi\Api\Data\ProposalCreateRequestInterface;
 use Vendor\SalesProposalApi\Api\Data\ProposalInterface;
-use Vendor\SalesProposalApi\Api\Data\ProposalItemInterface;
 
 /**
  * Behavioural contract of the proposal aggregate: the commands that drive its lifecycle.
  *
- * Every operation here is validated against the proposal's current status; status itself is written
- * exclusively by the domain state machine behind this service.
+ * Two rules are encoded in these signatures and must survive every future change:
+ *
+ * 1. **The input is never the aggregate** (ADR-004). Creation and item mutation take dedicated
+ *    request contracts carrying only client-settable fields, so status, totals, linkage and the
+ *    creator identity are not addressable from a request body.
+ * 2. **The actor is not a parameter** (ADR-010). No method here accepts a TransitionContext, an
+ *    actor id or an actor type. Identity is resolved inside the implementation from the
+ *    authenticated user context; an argument is something a controller can fill from a request
+ *    body, and an actor that cannot be passed cannot be forged. The moment a
+ *    `?TransitionContext $actor = null` appears on any method below, the audit trail's "who"
+ *    becomes client-supplied and ADR-010 is void.
+ *
+ * Status itself is written exclusively by the domain state machine behind this service.
  *
  * @api
  */
 interface ProposalManagementInterface
 {
     /**
-     * Create a proposal in the draft status.
+     * Create a proposal in the draft status and announce it.
      *
-     * @throws \Vendor\SalesProposalApi\Api\Exception\ProposalValidationException When the proposal is invalid.
+     * @throws \Vendor\SalesProposalApi\Api\Exception\ProposalValidationException When the request is invalid.
+     * @throws \Magento\Framework\Exception\AuthorizationException When the caller's identity is unresolvable.
      * @throws \Magento\Framework\Exception\CouldNotSaveException When persistence fails.
      */
-    public function create(ProposalInterface $proposal): ProposalInterface;
+    public function create(ProposalCreateRequestInterface $request): ProposalInterface;
 
     /**
-     * Add items to a draft proposal and recompute its grand total.
+     * Add items to a draft proposal, upserting by SKU, and recompute its grand total.
      *
-     * @param ProposalItemInterface[] $items
+     * @param int $proposalId
+     * @param \Vendor\SalesProposalApi\Api\Data\ProposalItemRequestInterface[] $items
      * @throws \Magento\Framework\Exception\NoSuchEntityException When no proposal has that identifier.
      * @throws \Vendor\SalesProposalApi\Api\Exception\ProposalValidationException When an item is invalid.
-     * @throws \Vendor\SalesProposalApi\Api\Exception\InvalidTransitionException When the proposal is not a draft.
+     * @throws \Vendor\SalesProposalApi\Api\Exception\ProposalStateConflictException When the proposal is not a draft.
      */
     public function addItems(int $proposalId, array $items): ProposalInterface;
 
@@ -39,7 +52,7 @@ interface ProposalManagementInterface
      * Remove an item from a draft proposal and recompute its grand total.
      *
      * @throws \Magento\Framework\Exception\NoSuchEntityException When the proposal or the item does not exist.
-     * @throws \Vendor\SalesProposalApi\Api\Exception\InvalidTransitionException When the proposal is not a draft.
+     * @throws \Vendor\SalesProposalApi\Api\Exception\ProposalStateConflictException When the proposal is not a draft.
      */
     public function removeItem(int $proposalId, int $itemId): ProposalInterface;
 
@@ -47,6 +60,7 @@ interface ProposalManagementInterface
      * Publish a draft proposal to its customer, moving it to the open status.
      *
      * @throws \Magento\Framework\Exception\NoSuchEntityException When no proposal has that identifier.
+     * @throws \Magento\Framework\Exception\AuthorizationException When the caller's identity is unresolvable.
      * @throws \Vendor\SalesProposalApi\Api\Exception\InvalidTransitionException When the proposal is not a draft.
      */
     public function open(int $proposalId): ProposalInterface;
@@ -55,6 +69,7 @@ interface ProposalManagementInterface
      * Withdraw a draft or open proposal, moving it to the revoked status.
      *
      * @throws \Magento\Framework\Exception\NoSuchEntityException When no proposal has that identifier.
+     * @throws \Magento\Framework\Exception\AuthorizationException When the caller's identity is unresolvable.
      * @throws \Vendor\SalesProposalApi\Api\Exception\InvalidTransitionException When the status forbids revocation.
      */
     public function revoke(int $proposalId): ProposalInterface;
