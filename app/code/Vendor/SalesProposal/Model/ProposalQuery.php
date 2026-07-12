@@ -10,7 +10,6 @@ use Magento\Framework\Api\Search\FilterGroup;
 use Magento\Framework\Api\Search\FilterGroupBuilder;
 use Magento\Framework\Api\SearchCriteriaBuilder;
 use Magento\Framework\Api\SearchCriteriaInterface;
-use Vendor\SalesProposal\Model\Expiry\EffectiveStatusProjector;
 use Vendor\SalesProposalApi\Api\Data\ProposalInterface;
 use Vendor\SalesProposalApi\Api\Data\ProposalSearchResultsInterface;
 use Vendor\SalesProposalApi\Api\ProposalQueryInterface;
@@ -19,10 +18,10 @@ use Vendor\SalesProposalApi\Api\ProposalRepositoryInterface;
 /**
  * The scoped, projected read side of the aggregate.
  *
- * It owns no rules of its own: ownership is decided by OwnershipValidator, expiry by ExpiryChecker
- * through EffectiveStatusProjector, and persistence by the repository. What it owns is the *scoping* —
- * making sure the customer whose proposals are returned is the customer the framework named, and not
- * one the request managed to smuggle in.
+ * It owns no rules of its own: ownership is decided by OwnershipValidator, expiry by the projection the
+ * repository already applies to everything it returns, and persistence by the repository. What it owns
+ * is the *scoping* — making sure the customer whose proposals are returned is the customer the framework
+ * named, and not one the request managed to smuggle in.
  *
  * THE SEARCH CRITERIA IS AN ATTACK SURFACE, and the mitigation is not obvious. GET /mine accepts an
  * arbitrary searchCriteria, so a client can send
@@ -42,7 +41,6 @@ class ProposalQuery implements ProposalQueryInterface
     /**
      * @param ProposalRepositoryInterface $proposalRepository
      * @param OwnershipValidator $ownershipValidator
-     * @param EffectiveStatusProjector $effectiveStatusProjector
      * @param SearchCriteriaBuilder $searchCriteriaBuilder
      * @param FilterBuilder $filterBuilder
      * @param FilterGroupBuilder $filterGroupBuilder
@@ -50,7 +48,6 @@ class ProposalQuery implements ProposalQueryInterface
     public function __construct(
         private ProposalRepositoryInterface $proposalRepository,
         private OwnershipValidator $ownershipValidator,
-        private EffectiveStatusProjector $effectiveStatusProjector,
         private SearchCriteriaBuilder $searchCriteriaBuilder,
         private FilterBuilder $filterBuilder,
         private FilterGroupBuilder $filterGroupBuilder
@@ -72,7 +69,9 @@ class ProposalQuery implements ProposalQueryInterface
         $proposal = $this->proposalRepository->get($proposalId);
         $this->ownershipValidator->assertOwnedBy($proposal, $customerId);
 
-        return $this->effectiveStatusProjector->project($proposal);
+        // No projection here: reading a proposal projects it, wherever the read came from
+        // (Plugin\Repository\ProjectEffectiveStatus). This method has one job, and it is the guard.
+        return $proposal;
     }
 
     /**
@@ -106,20 +105,17 @@ class ProposalQuery implements ProposalQueryInterface
     }
 
     /**
-     * Run a list query that can only ever answer for one customer, and project the derived expiry.
+     * Run a list query that can only ever answer for one customer.
+     *
+     * The derived expiry rides along on its own: the repository projects whatever it returns.
      */
     private function listScopedTo(
         int $customerId,
         SearchCriteriaInterface $searchCriteria
     ): ProposalSearchResultsInterface {
-        $searchResults = $this->proposalRepository->getList(
+        return $this->proposalRepository->getList(
             $this->scopeToCustomer($searchCriteria, $customerId)
         );
-        $searchResults->setItems(
-            $this->effectiveStatusProjector->projectAll($searchResults->getItems())
-        );
-
-        return $searchResults;
     }
 
     /**
@@ -136,6 +132,9 @@ class ProposalQuery implements ProposalQueryInterface
         $this->searchCriteriaBuilder->setFilterGroups($filterGroups);
         $this->searchCriteriaBuilder->setSortOrders($searchCriteria->getSortOrders() ?? []);
 
+        // The page size is carried over as the caller asked; it is capped on the way into the repository
+        // (Plugin\Repository\CapPageSize), which is the one door every read goes through — including the
+        // sales-plane list route, which does not come past here at all.
         $pageSize = $searchCriteria->getPageSize();
         if ($pageSize !== null) {
             $this->searchCriteriaBuilder->setPageSize($pageSize);

@@ -17,7 +17,6 @@ use Magento\Framework\ObjectManagerInterface;
 use Magento\Framework\Stdlib\DateTime\DateTime;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
-use Vendor\SalesProposal\Model\Expiry\EffectiveStatusProjector;
 use Vendor\SalesProposal\Model\Expiry\ExpiryChecker;
 use Vendor\SalesProposal\Model\OwnershipValidator;
 use Vendor\SalesProposal\Model\ProposalQuery;
@@ -63,7 +62,6 @@ class ProposalQueryTest extends TestCase
 
     private FilterGroupBuilder $filterGroupBuilder;
 
-    private EffectiveStatusProjector $projector;
 
     /**
      * @inheritDoc
@@ -92,7 +90,6 @@ class ProposalQueryTest extends TestCase
         $extensionFactory->method('create')->willReturnCallback(
             static fn (): ProposalExtension => new ProposalExtension()
         );
-        $this->projector = new EffectiveStatusProjector(new ExpiryChecker($dateTime), $extensionFactory);
 
         $this->proposalRepository = $this->createMock(ProposalRepositoryInterface::class);
     }
@@ -194,23 +191,7 @@ class ProposalQueryTest extends TestCase
         $this->assertSame((string)self::OWNER_ID, (string)$customerIdFilters[0]->getValue());
     }
 
-    /**
-     * The derived expiry reaches a listing too: a customer must not see "Open" on an offer that is
-     * already gone (FR-10). And, as everywhere, the stored status is left alone.
-     */
-    public function testListMineProjectsTheDerivedExpiryOntoEveryRow(): void
-    {
-        $overdue = $this->proposalMock(ProposalInterface::STATUS_OPEN, '2026-07-12 11:00:00');
-        $this->givenTheRepositoryReturns([$overdue]);
 
-        $results = $this->query()->listMine(self::OWNER_ID, $this->searchCriteriaBuilder->create());
-
-        $this->assertTrue($results->getItems()[0]->getExtensionAttributes()->getIsExpired());
-        $this->assertSame(
-            ProposalInterface::STATUS_EXPIRED,
-            $results->getItems()[0]->getExtensionAttributes()->getEffectiveStatus()
-        );
-    }
 
     /**
      * getMine asks the one class that is allowed to answer "is this yours". It does not compare
@@ -245,21 +226,18 @@ class ProposalQueryTest extends TestCase
     }
 
     /**
-     * The proposal the owner is entitled to comes back with its derived expiry projected.
+     * getMine returns what the repository gave it, and adds nothing of its own.
+     *
+     * The derived expiry is no longer projected here: reading a proposal projects it, wherever the read
+     * came from (Plugin\Repository\ProjectEffectiveStatus). This method has exactly one job — the guard
+     * — and the projection tests live with the plugin that now performs it.
      */
-    public function testGetMineProjectsTheDerivedExpiryForTheOwner(): void
+    public function testGetMineReturnsTheOwnersProposalUntouched(): void
     {
-        $overdue = $this->proposalMock(ProposalInterface::STATUS_OPEN, '2026-07-12 11:00:00');
-        $this->proposalRepository->method('get')->with(self::PROPOSAL_ID)->willReturn($overdue);
+        $proposal = $this->proposalMock(ProposalInterface::STATUS_OPEN, '2026-07-12 11:00:00');
+        $this->proposalRepository->method('get')->with(self::PROPOSAL_ID)->willReturn($proposal);
 
-        $proposal = $this->query()->getMine(self::OWNER_ID, self::PROPOSAL_ID);
-
-        $this->assertTrue($proposal->getExtensionAttributes()->getIsExpired());
-        $this->assertSame(
-            ProposalInterface::STATUS_EXPIRED,
-            $proposal->getExtensionAttributes()->getEffectiveStatus()
-        );
-        $this->assertSame(ProposalInterface::STATUS_OPEN, $proposal->getStatus());
+        $this->assertSame($proposal, $this->query()->getMine(self::OWNER_ID, self::PROPOSAL_ID));
     }
 
     /**
@@ -270,7 +248,6 @@ class ProposalQueryTest extends TestCase
         return new ProposalQuery(
             $this->proposalRepository,
             $ownershipValidator ?? new OwnershipValidator(),
-            $this->projector,
             $this->searchCriteriaBuilder,
             $this->filterBuilder,
             $this->filterGroupBuilder

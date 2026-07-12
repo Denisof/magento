@@ -78,4 +78,17 @@
             <argument name="auditLogger" xsi:type="object">Vendor\SalesProposal\Logger\AuditLogger</argument>
         </arguments>
     </type>
+
+    <!--
+        Every read of a proposal carries its derived expiry, whichever route asked. Projecting inside the
+        query service instead would leave the sales-plane endpoints — which bind straight to the
+        repository — reporting "open" for an offer that has already expired, and a new endpoint could be
+        added tomorrow that forgets to project. Here there is nothing left to remember.
+    -->
+    <type name="Vendor\SalesProposalApi\Api\ProposalRepositoryInterface">
+        <plugin name="salesProposalProjectEffectiveStatus"
+                type="Vendor\SalesProposal\Plugin\Repository\ProjectEffectiveStatus"/>
+        <plugin name="salesProposalCapPageSize"
+                type="Vendor\SalesProposal\Plugin\Repository\CapPageSize"/>
+    </type>
 </config>
