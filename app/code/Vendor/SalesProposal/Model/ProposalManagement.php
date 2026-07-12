@@ -5,13 +5,16 @@ declare(strict_types=1);
 namespace Vendor\SalesProposal\Model;
 
 use Magento\Framework\Event\ManagerInterface;
+use Magento\Framework\Exception\AuthorizationException;
 use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\Framework\Stdlib\DateTime\DateTime;
 use Magento\Store\Model\StoreManagerInterface;
 use Vendor\SalesProposal\Model\Actor\ActorResolver;
 use Vendor\SalesProposal\Model\Event\ProposalCreatedPayload;
+use Vendor\SalesProposal\Model\Event\ProposalModificationBlockedPayload;
 use Vendor\SalesProposal\Model\Proposal\StateMachine;
+use Vendor\SalesProposal\Model\Proposal\TransitionContext;
 use Vendor\SalesProposal\Model\Validator\CreateRequestValidator;
 use Vendor\SalesProposal\Model\Validator\ItemRequestValidator;
 use Vendor\SalesProposalApi\Api\Data\ProposalCreateRequestInterface;
@@ -38,6 +41,15 @@ use Vendor\SalesProposalApi\Api\ProposalRepositoryInterface;
  */
 class ProposalManagement implements ProposalManagementInterface
 {
+    /**
+     * Composing a proposal is the sales side's job. A customer may view their own and enable one; they
+     * may not create proposals (for themselves or, worse, for anybody else), nor open or revoke any.
+     */
+    private const SALES_PLANE_ACTORS = [
+        TransitionContext::ACTOR_ADMIN,
+        TransitionContext::ACTOR_INTEGRATION,
+    ];
+
     /**
      * @param ProposalRepositoryInterface $proposalRepository
      * @param ProposalFactory $proposalFactory
@@ -75,9 +87,9 @@ class ProposalManagement implements ProposalManagementInterface
      */
     public function create(ProposalCreateRequestInterface $request): ProposalInterface
     {
+        $actor = $this->assertSalesPlane('create a sales proposal');
         $this->createRequestValidator->validate($request);
 
-        $actor = $this->actorResolver->resolve();
         $createdBy = $this->actorResolver->createdBy();
 
         $proposal = $this->proposalFactory->create();
@@ -122,6 +134,8 @@ class ProposalManagement implements ProposalManagementInterface
      */
     public function addItems(int $proposalId, array $items): ProposalInterface
     {
+        $this->assertSalesPlane('add items to a sales proposal');
+
         $proposal = $this->proposalRepository->get($proposalId);
         $this->assertDraft($proposal, 'add items to');
         $this->itemRequestValidator->validate($items);
@@ -152,6 +166,8 @@ class ProposalManagement implements ProposalManagementInterface
      */
     public function removeItem(int $proposalId, int $itemId): ProposalInterface
     {
+        $this->assertSalesPlane('remove items from a sales proposal');
+
         $proposal = $this->proposalRepository->get($proposalId);
         $this->assertDraft($proposal, 'remove items from');
 
@@ -191,7 +207,7 @@ class ProposalManagement implements ProposalManagementInterface
         return $this->stateMachine->transition(
             $this->proposalRepository->get($proposalId),
             ProposalInterface::STATUS_OPEN,
-            $this->actorResolver->resolve()
+            $this->assertSalesPlane('open a sales proposal')
         );
     }
 
@@ -205,7 +221,7 @@ class ProposalManagement implements ProposalManagementInterface
         return $this->stateMachine->transition(
             $this->proposalRepository->get($proposalId),
             ProposalInterface::STATUS_REVOKED,
-            $this->actorResolver->resolve()
+            $this->assertSalesPlane('revoke a sales proposal')
         );
     }
 
@@ -235,11 +251,58 @@ class ProposalManagement implements ProposalManagementInterface
      * @param string $operation What the caller was trying to do, for the message.
      * @throws ProposalStateConflictException
      */
+    /**
+     * Refuse a sales-plane operation to anyone who is not on the sales plane, and name the actor.
+     *
+     * Composing, opening and revoking a proposal belong to the sales side; a customer may only view
+     * their own proposals and enable one. ACL on the routes (bolt 005) is the first line of that, but
+     * an ACL is a configuration file, and a configuration file is one careless `resource="self"` away
+     * from handing a customer the ability to create proposals for other customers or revoke anyone's.
+     *
+     * So the rule is asserted here as well, in the service that performs the operation, where it holds
+     * no matter which route, controller, or future caller reaches it. This is defense in depth, not
+     * duplication: the ACL says who may call the endpoint, and this says whose operation it is.
+     *
+     * @throws AuthorizationException
+     */
+    private function assertSalesPlane(string $operation): TransitionContext
+    {
+        $actor = $this->actorResolver->resolve();
+
+        if (in_array($actor->getActorType(), self::SALES_PLANE_ACTORS, true)) {
+            return $actor;
+        }
+
+        throw new AuthorizationException(
+            __('A %1 is not allowed to %2.', $actor->getActorType(), $operation)
+        );
+    }
+
     private function assertDraft(ProposalInterface $proposal, string $operation): void
     {
         if ($proposal->getStatus() === ProposalInterface::STATUS_DRAFT) {
             return;
         }
+
+        // A refused change is an audited event, not just an exception. "Who tried to add a line after
+        // the customer had already been sent the offer?" is precisely the question the audit trail
+        // exists to answer, and the project rule is unambiguous: every blocked action is logged with
+        // who, what, when, IP and result. There is no quote here — nothing has been materialized — so
+        // the payload carries a null quote id and names the proposal instead.
+        $actor = $this->actorResolver->resolve();
+        $this->eventManager->dispatch(
+            ProposalModificationBlockedPayload::EVENT_NAME,
+            [
+                'payload' => new ProposalModificationBlockedPayload(
+                    (int)$proposal->getEntityId(),
+                    $actor->getActorType(),
+                    $actor->getActorId(),
+                    $this->nowIso8601(),
+                    null,
+                    $operation
+                ),
+            ]
+        );
 
         throw new ProposalStateConflictException(
             __(

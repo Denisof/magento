@@ -26,7 +26,9 @@ final class ErrorCode
     public const PRICE_NEGATIVE = 'price_negative';
     public const EXPIRY_IN_PAST = 'expiry_in_past';
     public const FEE_NEGATIVE = 'fee_negative';
+    public const FEE_TAX_CLASS_NOT_FOUND = 'fee_tax_class_not_found';
     public const PRODUCT_TYPE_NOT_SUPPORTED = 'product_type_not_supported';
+    public const CUSTOMER_REFERENCE_TOO_LONG = 'customer_reference_too_long';
     /**#@-*/
 
     /**#@+
@@ -36,4 +38,9 @@ final class ErrorCode
     public const INVALID_TRANSITION = 'invalid_transition';
     public const PROPOSAL_LOCKED = 'proposal_locked';
     /**#@-*/
+
+    /**
+     * Refused: the caller is authenticated, but this operation is not theirs to perform (403).
+     */
+    public const OPERATION_NOT_PERMITTED_FOR_ACTOR = 'operation_not_permitted_for_actor';
 }

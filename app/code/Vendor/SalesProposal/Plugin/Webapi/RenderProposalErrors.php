@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Vendor\SalesProposal\Plugin\Webapi;
 
+use Magento\Framework\App\State;
 use Magento\Framework\Phrase;
 use Magento\Framework\Webapi\ErrorProcessor;
 use Magento\Framework\Webapi\Exception as WebapiException;
@@ -59,6 +60,13 @@ class RenderProposalErrors
     ];
 
     /**
+     * @param State $appState
+     */
+    public function __construct(private State $appState)
+    {
+    }
+
+    /**
      * Render a sales proposal exception as an HTTP answer; leave every other exception to core.
      *
      * @param ErrorProcessor $subject
@@ -87,7 +95,9 @@ class RenderProposalErrors
             array_merge($exception->getParameters(), ['error_code' => $this->errorCodeOf($exception)]),
             '',
             null,
-            null
+            // Core includes the trace in developer mode and withholds it otherwise; a domain exception
+            // must not be the one kind that is harder to debug than everything else on the same API.
+            $this->appState->getMode() === State::MODE_DEVELOPER ? $exception->getTraceAsString() : null
         );
     }
 

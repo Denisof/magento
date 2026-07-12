@@ -11,6 +11,7 @@ use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\Framework\Stdlib\DateTime\DateTime;
 use Magento\Store\Api\Data\StoreInterface;
 use Magento\Store\Api\StoreRepositoryInterface;
+use Magento\Tax\Api\TaxClassRepositoryInterface;
 use Vendor\SalesProposal\Model\ErrorCode;
 use Vendor\SalesProposalApi\Api\Data\ProposalCreateRequestInterface;
 use Vendor\SalesProposalApi\Api\Exception\ProposalValidationException;
@@ -23,8 +24,10 @@ use Vendor\SalesProposalApi\Api\Exception\ProposalValidationException;
  *   1. the store exists                    -> store_not_found
  *   2. the customer exists                 -> customer_not_found
  *   3. the customer belongs to the store's website -> customer_not_found
- *   4. expires_at is strictly in the future (UTC)  -> expiry_in_past
- *   5. every fee amount is >= 0            -> fee_negative
+ *   4. customer_reference fits the column   -> customer_reference_too_long
+ *   5. expires_at is strictly in the future (UTC)  -> expiry_in_past
+ *   6. every fee amount is >= 0            -> fee_negative
+ *   7. every fee's tax class exists         -> fee_tax_class_not_found
  *
  * The order is part of the contract, not an accident of the code: a caller fixing errors one at a time
  * must not see them reshuffle between attempts. The store is checked first because rule 3 needs its
@@ -39,13 +42,21 @@ use Vendor\SalesProposalApi\Api\Exception\ProposalValidationException;
 class CreateRequestValidator
 {
     /**
+     * The schema's column width (db_schema.xml), restated as a request rule so an over-long value is a
+     * clean 400 rather than a driver exception surfacing as a 500.
+     */
+    private const CUSTOMER_REFERENCE_MAX_LENGTH = 255;
+
+    /**
      * @param StoreRepositoryInterface $storeRepository
      * @param CustomerRepositoryInterface $customerRepository
+     * @param TaxClassRepositoryInterface $taxClassRepository
      * @param DateTime $dateTime
      */
     public function __construct(
         private StoreRepositoryInterface $storeRepository,
         private CustomerRepositoryInterface $customerRepository,
+        private TaxClassRepositoryInterface $taxClassRepository,
         private DateTime $dateTime
     ) {
     }
@@ -60,8 +71,10 @@ class CreateRequestValidator
         $store = $this->requireStore($request->getStoreId());
         $customer = $this->requireCustomer($request->getCustomerId());
         $this->assertCustomerBelongsToStoreWebsite($customer, $store);
+        $this->assertCustomerReferenceFits($request);
         $this->assertExpiryIsInTheFuture($request->getExpiresAt());
         $this->assertFeesAreNotNegative($request);
+        $this->assertFeeTaxClassesExist($request);
     }
 
     /**
@@ -107,9 +120,11 @@ class CreateRequestValidator
     /**
      * Refuse a customer who does not shop on the store's website.
      *
-     * Same error code as a missing customer, and deliberately: from the caller's side the customer is
-     * not addressable on this store, and a distinct code would confirm that the id exists somewhere
-     * else in the installation.
+     * The same error code AND the same message as a missing customer, deliberately. From the caller's
+     * side the customer is simply not addressable on this store, and any difference between the two
+     * answers — a distinct code, or merely a distinct sentence — is an oracle: a sales actor scoped to
+     * one website could walk the id space and learn exactly which customers exist on the others. The
+     * message must not say more than the code does.
      *
      * @throws ProposalValidationException
      */
@@ -120,7 +135,7 @@ class CreateRequestValidator
         }
 
         throw new ProposalValidationException(
-            __('Customer "%1" does not belong to the website of store "%2".', $customer->getId(), $store->getId()),
+            __('No customer with ID "%1" exists.', $customer->getId()),
             ErrorCode::CUSTOMER_NOT_FOUND
         );
     }
@@ -175,6 +190,56 @@ class CreateRequestValidator
                     ErrorCode::FEE_NEGATIVE
                 );
             }
+        }
+    }
+
+    /**
+     * Refuse a fee whose tax class does not exist.
+     *
+     * The tax class is not decoration: unit 005's totals collector hands the fee to Magento's tax
+     * calculation under this class (FR-11). An id that does not exist is accepted quietly here and
+     * then surfaces, much later, as a broken total or a failed materialization on a proposal a
+     * customer is trying to accept. It is far cheaper to refuse it at the door.
+     *
+     * @throws ProposalValidationException
+     */
+    private function assertFeeTaxClassesExist(ProposalCreateRequestInterface $request): void
+    {
+        foreach ($request->getFees() as $fee) {
+            $taxClassId = $fee->getTaxClassId();
+
+            try {
+                $this->taxClassRepository->get($taxClassId);
+            } catch (LocalizedException $e) {
+                throw new ProposalValidationException(
+                    __('The fee "%1" refers to tax class "%2", which does not exist.', $fee->getLabel(), $taxClassId),
+                    ErrorCode::FEE_TAX_CLASS_NOT_FOUND,
+                    $e
+                );
+            }
+        }
+    }
+
+    /**
+     * Refuse a customer reference longer than the column that has to hold it.
+     *
+     * Without this the value reaches the database and comes back as a driver exception — a 500, and a
+     * stack trace, for what is plainly a bad request. The schema's 255 is the contract; say so.
+     *
+     * @throws ProposalValidationException
+     */
+    private function assertCustomerReferenceFits(ProposalCreateRequestInterface $request): void
+    {
+        $reference = $request->getCustomerReference();
+
+        if ($reference !== null && mb_strlen($reference) > self::CUSTOMER_REFERENCE_MAX_LENGTH) {
+            throw new ProposalValidationException(
+                __(
+                    'The customer reference may be at most %1 characters long.',
+                    self::CUSTOMER_REFERENCE_MAX_LENGTH
+                ),
+                ErrorCode::CUSTOMER_REFERENCE_TOO_LONG
+            );
         }
     }
 }

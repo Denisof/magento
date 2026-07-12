@@ -22,6 +22,7 @@ use PHPUnit\Framework\TestCase;
 use Vendor\SalesProposal\Model\Actor\ActorResolver;
 use Vendor\SalesProposal\Model\ErrorCode;
 use Vendor\SalesProposal\Model\Event\ProposalCreatedPayload;
+use Vendor\SalesProposal\Model\Event\ProposalModificationBlockedPayload;
 use Vendor\SalesProposal\Model\Proposal;
 use Vendor\SalesProposal\Model\Proposal\StateMachine;
 use Vendor\SalesProposal\Model\Proposal\TransitionContext;
@@ -219,36 +220,123 @@ class ProposalManagementTest extends TestCase
     }
 
     /**
-     * ACTOR SPOOFING (ADR-010): a customer-typed user context produces a customer actor. There is no
-     * argument, anywhere, through which a caller could make it produce an admin one.
+     * ACTOR SPOOFING (ADR-010): a customer-typed user context produces a CUSTOMER actor, and there is no
+     * argument, header or body field anywhere through which a caller could make it produce an admin one.
+     *
+     * The refusal is what proves it. Opening a proposal belongs to the sales plane, so an actor resolved
+     * as a customer is turned away by name — and had anything a caller controls been able to talk the
+     * resolver into handing back an admin, the transition would have gone through instead. The message is
+     * asserted precisely because it is the resolved actor type, spoken aloud.
      */
     public function testACustomerContextCannotProduceAnAdminActor(): void
     {
-        $this->userContext->method('getUserId')->willReturn(42);
-        $this->userContext->method('getUserType')->willReturn(UserContextInterface::USER_TYPE_CUSTOMER);
-        $this->proposalRepository->method('get')->willReturn($this->makeProposal([
-            ProposalInterface::ENTITY_ID => self::PROPOSAL_ID,
-            ProposalInterface::STATUS => ProposalInterface::STATUS_DRAFT,
-        ]));
+        $this->authenticateCustomer(42);
+        $this->givenADraftProposalExists();
 
-        $captured = null;
-        $this->stateMachine->method('transition')->willReturnCallback(
-            function (
-                ProposalInterface $proposal,
-                string $target,
-                TransitionContext $context
-            ) use (&$captured): ProposalInterface {
-                $captured = $context;
+        $this->stateMachine->expects(self::never())->method('transition');
 
-                return $proposal;
-            }
-        );
+        $this->expectException(AuthorizationException::class);
+        $this->expectExceptionMessage('A customer is not allowed to open a sales proposal.');
 
         $this->management->open(self::PROPOSAL_ID);
+    }
 
-        self::assertInstanceOf(TransitionContext::class, $captured);
-        self::assertSame(TransitionContext::ACTOR_CUSTOMER, $captured->getActorType());
-        self::assertSame(42, $captured->getActorId());
+    /**
+     * THE SALES PLANE (defense in depth). Composing, opening and revoking a proposal are the sales side's
+     * work. A customer may read their own proposals and enable one; they may not create a proposal — for
+     * themselves or, far worse, for somebody else — nor open or revoke anybody's.
+     *
+     * Bolt 005's ACL is the first line of that, and it is a good one. It is also a configuration file: one
+     * careless `resource="self"` on a route, one copied XML block, and a customer token reaches create().
+     * An ACL says who may call an endpoint; this says whose operation it is, and it holds no matter which
+     * route, controller or future caller arrives at the service. So the rule is asserted at BOTH layers,
+     * and this is the layer that cannot be edited away by accident.
+     *
+     * Nothing is persisted and no status moves: the refusal lands before the write, not after it.
+     *
+     * @dataProvider salesPlaneOperationProvider
+     */
+    public function testACustomerIsRefusedEverySalesPlaneOperation(string $method): void
+    {
+        $this->authenticateCustomer(42);
+        $this->givenADraftProposalExists();
+
+        $this->proposalRepository->expects(self::never())->method('save');
+        $this->stateMachine->expects(self::never())->method('transition');
+
+        $this->expectException(AuthorizationException::class);
+
+        $this->invoke($method);
+    }
+
+    /**
+     * The guard admits the whole sales plane and not merely the actor the happy-path tests happen to use:
+     * an integration token — an ERP posting a quote overnight — is a first-class sales actor, and a guard
+     * that only knew about admins would break every headless integration the module exists to serve.
+     *
+     * @dataProvider salesActorOperationProvider
+     */
+    public function testEverySalesPlaneOperationAdmitsAnAdminAndAnIntegration(string $method, int $userType): void
+    {
+        $this->userContext->method('getUserId')->willReturn(9);
+        $this->userContext->method('getUserType')->willReturn($userType);
+        $this->givenADraftProposalExists();
+        $this->givenTheStateMachineReturnsItsProposal();
+
+        self::assertInstanceOf(ProposalInterface::class, $this->invoke($method));
+    }
+
+    /**
+     * @return array<string, array{string, int}>
+     */
+    public static function salesActorOperationProvider(): array
+    {
+        $cases = [];
+        foreach (self::salesPlaneOperationProvider() as $label => [$method]) {
+            $cases['an admin may ' . $label] = [$method, UserContextInterface::USER_TYPE_ADMIN];
+            $cases['an integration may ' . $label] = [$method, UserContextInterface::USER_TYPE_INTEGRATION];
+        }
+
+        return $cases;
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function salesPlaneOperationProvider(): array
+    {
+        return [
+            'create' => ['create'],
+            'add items' => ['addItems'],
+            'remove item' => ['removeItem'],
+            'open' => ['open'],
+            'revoke' => ['revoke'],
+        ];
+    }
+
+    /**
+     * An integration is recorded as an integration: the actor that passed the guard is the actor the
+     * audit trail names, so "who created this proposal?" is answered with the ERP's identity and not
+     * flattened into an admin id that belongs to nobody.
+     */
+    public function testAnIntegrationActorIsCarriedIntoTheCreatedEvent(): void
+    {
+        $this->userContext->method('getUserId')->willReturn(9);
+        $this->userContext->method('getUserType')->willReturn(UserContextInterface::USER_TYPE_INTEGRATION);
+
+        $payload = null;
+        $this->eventManager->expects(self::once())
+            ->method('dispatch')
+            ->willReturnCallback(function (string $eventName, array $data) use (&$payload): void {
+                $payload = $data['payload'];
+            });
+
+        $proposal = $this->management->create($this->createRequest());
+
+        self::assertSame(ProposalInterface::CREATED_BY_TYPE_INTEGRATION, $proposal->getCreatedByType());
+        self::assertInstanceOf(ProposalCreatedPayload::class, $payload);
+        self::assertSame(TransitionContext::ACTOR_INTEGRATION, $payload->getActorType());
+        self::assertSame('9', $payload->getActorId());
     }
 
     /**
@@ -552,6 +640,74 @@ class ProposalManagementTest extends TestCase
     }
 
     /**
+     * A REFUSED CHANGE IS AN AUDITED EVENT, not merely an exception thrown into the void.
+     *
+     * "Who tried to add a line to this proposal after the customer had already been sent the offer?" is
+     * precisely the question an audit trail exists to answer, and the project rule leaves no room: every
+     * blocked action is recorded with who, what, when and result. An exception alone reaches the caller
+     * who was refused — the one person who already knows — and nobody else. The event reaches the log.
+     *
+     * The refusal is dispatched AND thrown: the record is written, and the mutation still does not happen.
+     * The payload carries a null quote id because there is no cart here — nothing has been materialized —
+     * so the thing that was refused is the proposal itself, and it says so rather than inventing an id.
+     *
+     * @dataProvider blockedOperationProvider
+     */
+    public function testANonDraftItemMutationIsAuditedAsBlockedAndStillRefused(
+        string $method,
+        string $expectedOperation
+    ): void {
+        $this->authenticateAdmin(7);
+        $this->proposalRepository->method('get')->willReturn($this->makeProposal([
+            ProposalInterface::ENTITY_ID => self::PROPOSAL_ID,
+            ProposalInterface::STATUS => ProposalInterface::STATUS_OPEN,
+            ProposalInterface::ITEMS => [$this->makeItem(['item_id' => 3, 'sku' => 'SKU-A'])],
+        ]));
+        $this->proposalRepository->expects(self::never())->method('save');
+
+        $dispatched = [];
+        $this->eventManager->expects(self::once())
+            ->method('dispatch')
+            ->willReturnCallback(function (string $eventName, array $data) use (&$dispatched): void {
+                $dispatched[] = [$eventName, $data['payload']];
+            });
+
+        try {
+            $this->invoke($method);
+            self::fail(sprintf('%s() on an open proposal must be refused.', $method));
+        } catch (ProposalStateConflictException $e) {
+            self::assertSame(ErrorCode::PROPOSAL_NOT_DRAFT, $e->getErrorCode());
+        }
+
+        self::assertCount(1, $dispatched, 'The blocked modification must be announced exactly once.');
+        [$eventName, $payload] = $dispatched[0];
+
+        self::assertSame(ProposalModificationBlockedPayload::EVENT_NAME, $eventName);
+        self::assertInstanceOf(ProposalModificationBlockedPayload::class, $payload);
+        self::assertSame(self::PROPOSAL_ID, $payload->getProposalId());
+        self::assertSame($expectedOperation, $payload->getOperation());
+        self::assertNull(
+            $payload->getQuoteId(),
+            'No cart has been materialized: the proposal itself was refused, and the payload must not '
+            . 'invent a quote id for it.'
+        );
+        self::assertSame(TransitionContext::ACTOR_ADMIN, $payload->getActorType());
+        self::assertSame(7, $payload->getActorId(), 'The record names the actor who was refused.');
+        self::assertSame(self::NOW_ISO, $payload->getOccurredAt());
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function blockedOperationProvider(): array
+    {
+        return [
+            'adding an item' => ['addItems', 'add items to'],
+            'removing an item' => ['removeItem', 'remove items from'],
+        ];
+    }
+
+    /**
      * Activation ships in bolt 009. Until then the method refuses loudly: half-activating a proposal —
      * stamping terms acceptance with no materialized cart behind it — would be worse than not trying.
      */
@@ -570,6 +726,59 @@ class ProposalManagementTest extends TestCase
     {
         $this->userContext->method('getUserId')->willReturn($adminId);
         $this->userContext->method('getUserType')->willReturn(UserContextInterface::USER_TYPE_ADMIN);
+    }
+
+    /**
+     * Populate the user context the way the framework does from an authenticated customer token.
+     */
+    private function authenticateCustomer(int $customerId): void
+    {
+        $this->userContext->method('getUserId')->willReturn($customerId);
+        $this->userContext->method('getUserType')->willReturn(UserContextInterface::USER_TYPE_CUSTOMER);
+    }
+
+    /**
+     * Call one sales-plane operation with arguments that would succeed for a sales actor on a draft, so
+     * that whatever a test observes is the guard's doing and not a malformed call.
+     */
+    private function invoke(string $method): ProposalInterface
+    {
+        return match ($method) {
+            'create' => $this->management->create($this->createRequest()),
+            'addItems' => $this->management->addItems(
+                self::PROPOSAL_ID,
+                [$this->itemRequest('SKU-A', 1.0, 1.0, 1)]
+            ),
+            'removeItem' => $this->management->removeItem(self::PROPOSAL_ID, 3),
+            'open' => $this->management->open(self::PROPOSAL_ID),
+            'revoke' => $this->management->revoke(self::PROPOSAL_ID),
+        };
+    }
+
+    /**
+     * Make the repository answer with a draft proposal carrying the one item removeItem() asks for.
+     */
+    private function givenADraftProposalExists(): Proposal
+    {
+        $proposal = $this->makeProposal([
+            ProposalInterface::ENTITY_ID => self::PROPOSAL_ID,
+            ProposalInterface::STATUS => ProposalInterface::STATUS_DRAFT,
+            ProposalInterface::ITEMS => [$this->makeItem(['item_id' => 3, 'sku' => 'SKU-A'])],
+        ]);
+        $this->proposalRepository->method('get')->willReturn($proposal);
+
+        return $proposal;
+    }
+
+    /**
+     * Let the state machine succeed, echoing back the proposal it was handed. What it does with the
+     * transition is StateMachineTest's business; here it only has to not be the reason a call fails.
+     */
+    private function givenTheStateMachineReturnsItsProposal(): void
+    {
+        $this->stateMachine->method('transition')->willReturnCallback(
+            static fn(ProposalInterface $proposal): ProposalInterface => $proposal
+        );
     }
 
     /**

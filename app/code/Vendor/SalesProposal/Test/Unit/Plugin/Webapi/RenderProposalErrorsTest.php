@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Vendor\SalesProposal\Test\Unit\Plugin\Webapi;
 
+use Magento\Framework\App\State;
 use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\Framework\Webapi\ErrorProcessor;
 use Magento\Framework\Webapi\Exception as WebapiException;
@@ -28,13 +29,16 @@ class RenderProposalErrorsTest extends TestCase
 {
     private const HTTP_CONFLICT = 409;
 
+    /**
+     * The plugin as it runs in the wild: a production-mode store, where nothing may leak.
+     */
     private RenderProposalErrors $plugin;
 
     private ErrorProcessor $subject;
 
     protected function setUp(): void
     {
-        $this->plugin = new RenderProposalErrors();
+        $this->plugin = $this->pluginInMode(State::MODE_PRODUCTION);
         $this->subject = $this->createMock(ErrorProcessor::class);
     }
 
@@ -112,6 +116,66 @@ class RenderProposalErrorsTest extends TestCase
         );
 
         self::assertStringContainsString('GHOST', $masked->getMessage());
+    }
+
+    /**
+     * A domain exception must be exactly as debuggable as any other exception on the same API — no more,
+     * and no less.
+     *
+     * Core's own maskException() attaches the stack trace in developer mode and withholds it everywhere
+     * else. Rendering our exceptions ourselves means opting out of that rule unless we restate it: get it
+     * wrong one way and a proposal validation failure is the single endpoint on the whole REST surface
+     * that hands an anonymous caller a stack trace; get it wrong the other way and it is the single one
+     * an integrator cannot debug in developer mode.
+     *
+     * @dataProvider applicationModeProvider
+     */
+    public function testTheStackTraceIsCarriedInDeveloperModeAndWithheldOtherwise(
+        string $mode,
+        bool $expectsStackTrace
+    ): void {
+        $exception = new ProposalValidationException(
+            __('No product with SKU "%1" exists.', 'GHOST'),
+            ErrorCode::SKU_NOT_FOUND
+        );
+
+        $masked = $this->pluginInMode($mode)->aroundMaskException(
+            $this->subject,
+            static fn(\Exception $e): \Exception => self::fail('The domain exception must not reach core.'),
+            $exception
+        );
+
+        self::assertInstanceOf(WebapiException::class, $masked);
+
+        if (!$expectsStackTrace) {
+            self::assertNull(
+                $masked->getStackTrace(),
+                sprintf('A stack trace must never leave the server in "%s" mode.', $mode)
+            );
+
+            return;
+        }
+
+        self::assertSame(
+            $exception->getTraceAsString(),
+            $masked->getStackTrace(),
+            'In developer mode the trace of the original domain exception must survive the mapping.'
+        );
+    }
+
+    /**
+     * Developer mode is the ONLY mode that sees a trace: default mode is what an un-configured production
+     * store actually runs in, so treating it like developer mode would leak on the majority of installs.
+     *
+     * @return array<string, array{string, bool}>
+     */
+    public static function applicationModeProvider(): array
+    {
+        return [
+            'developer mode debugs' => [State::MODE_DEVELOPER, true],
+            'production mode does not leak' => [State::MODE_PRODUCTION, false],
+            'default mode does not leak either' => [State::MODE_DEFAULT, false],
+        ];
     }
 
     /**
@@ -209,6 +273,17 @@ class RenderProposalErrorsTest extends TestCase
         self::assertNotEmpty($classes, 'No domain exceptions were discovered: the guard is not guarding.');
 
         return $classes;
+    }
+
+    /**
+     * Build the plugin as it behaves on a store running in the given application mode.
+     */
+    private function pluginInMode(string $mode): RenderProposalErrors
+    {
+        $appState = $this->createMock(State::class);
+        $appState->method('getMode')->willReturn($mode);
+
+        return new RenderProposalErrors($appState);
     }
 
     /**
