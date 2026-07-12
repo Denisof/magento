@@ -22,15 +22,18 @@ use Vendor\SalesProposalApi\Api\Data\ProposalInterface;
 use Vendor\SalesProposalApi\Api\ProposalRepositoryInterface;
 
 /**
- * The fee segment: what it charges, what it charges TWICE (nothing), and what it costs the rest of
- * the shop (nothing).
+ * The fee segment: what it charges, what it declares to the tax engine TWICE (nothing), and what it
+ * costs the rest of the shop (nothing).
  *
  * Three things are being defended here.
  *
- * 1. IDEMPOTENCE. A quote is collected many times per checkout. A collector that accumulates turns a
- *    EUR 25 fee into EUR 75 by the time the order is placed — and FR-6's verification would then
- *    abort the activation of a perfectly good offer. The three-run test is the one that would have
- *    caught it.
+ * 1. IDEMPOTENCE, AND WHERE IT ACTUALLY LIVES. A quote is collected many times per checkout, and the
+ *    hazard is NOT the fee amount: TotalsCollector::collectAddressTotals() builds a FRESH Total for
+ *    every pass and AbstractTotal::collect() assigns zero to our segment of it, so the amount cannot
+ *    accumulate no matter what this collector does. The ADDRESS, however, survives every pass — and
+ *    so does its associated_taxables array. Appending our taxables without stripping the previous
+ *    ones would declare the same fee to the tax engine once per pass and MULTIPLY THE TAX on it.
+ *    That is the money bug, and the three-pass test below is the one that catches it.
  * 2. THE ORDINARY CART. Every cart in the shop runs this collector. It must set nothing, touch
  *    nothing and display nothing for a cart that is not a materialized quote.
  * 3. THE TAX SEAM. We hand the tax engine an amount and a tax class on the ADDRESS, and never
@@ -84,37 +87,57 @@ class ProposalFeeTest extends TestCase
     }
 
     /**
-     * THE MONEY BUG. Three collect() runs on the same quote — shipping estimate, payment step, place
-     * order — and the fee is the same fee each time, not two of it and then three of it.
+     * THE MONEY BUG, TESTED WHERE IT ACTUALLY LIVES — the tax engine, not the fee amount.
      *
-     * Asserted on the exact value, not on "it did not grow": a collector that assigns a wrong-but-
-     * stable number is also broken, and this test refuses both.
+     * Set up exactly as production is: three collect passes over ONE quote and ONE address (shipping
+     * estimate, payment step, place order), each pass handed a FRESH Total, because that is precisely
+     * what TotalsCollector::collectAddressTotals() does — it builds a new Total from the factory on
+     * every pass. Anything that survives a pass survives it on the ADDRESS.
+     *
+     * The amount assertions are the cheap half, and they are honest about being cheap: the framework
+     * guarantees them (a fresh Total, zeroed by AbstractTotal::collect()), so they would hold even if
+     * this collector accumulated. They are here to catch a wrong-but-stable number, not accumulation.
+     *
+     * The assertion that BITES is the last one. `associated_taxables` lives on the address, which is
+     * reused across all three passes; a collector that appends its taxables instead of rebuilding them
+     * would hand the tax engine two pallet deposits after the second pass and three after the third,
+     * and the customer would be charged the TAX on a EUR 25 fee three times over. Exactly one taxable
+     * per fee, after three passes, is the invariant that keeps the tax honest.
      */
-    public function testCollectingThreeTimesChargesTheFeeExactlyOnce(): void
+    public function testThreeCollectPassesDeclareTheFeeToTheTaxEngineExactlyOnce(): void
     {
         $this->givenProposalWithFees([new Fee('Pallet deposit', 25.0, 2)]);
 
-        $total = $this->total();
+        // One quote, one address — reused across the passes, as in a real checkout.
         $quote = $this->quote();
         $assignment = $this->shippingAssignment();
 
-        for ($run = 1; $run <= 3; $run++) {
+        for ($pass = 1; $pass <= 3; $pass++) {
+            // A NEW Total per pass: TotalsCollector::collectAddressTotals() creates one every time.
+            $total = $this->total();
+
             $this->collector->collect($quote, $assignment, $total);
 
             self::assertSame(
                 25.0,
                 $total->getBaseTotalAmount(ProposalFee::COLLECTOR_CODE),
-                sprintf('Run %d: the base fee accumulated instead of being assigned.', $run)
+                sprintf('Pass %d: the base fee is not the single negotiated fee.', $pass)
             );
             self::assertSame(
                 50.0,
                 $total->getTotalAmount(ProposalFee::COLLECTOR_CODE),
-                sprintf('Run %d: the display fee accumulated instead of being assigned.', $run)
+                sprintf('Pass %d: the display fee is not the single negotiated fee.', $pass)
             );
+
             self::assertCount(
                 1,
                 $this->addressTaxables,
-                sprintf('Run %d: the fee was declared to the tax engine more than once.', $run)
+                sprintf(
+                    'Pass %d: the address carries %d taxables for ONE fee. The fee has been declared to '
+                    . 'the tax engine once per collect pass, and its tax will be charged that many times.',
+                    $pass,
+                    count($this->addressTaxables)
+                )
             );
         }
     }
@@ -159,12 +182,47 @@ class ProposalFeeTest extends TestCase
     }
 
     /**
-     * THE TAX SEAM. Each fee reaches the tax engine as an associated taxable ON THE ADDRESS — the
-     * seam Tax::mapQuoteExtraTaxables() reads — carrying its amount, its base amount and its tax
-     * class, and no tax. WEEE hangs its taxables off items because a WEEE fee belongs to a product; a
-     * pallet deposit belongs to the offer and has no item to hang it on.
+     * THE TAX SEAM, KEY BY KEY. This is the entire contract between this module and the tax engine:
+     * an amount, a quantity, a tax class — and no tax. Asserted as a WHOLE-ARRAY equality, so a key
+     * that is missing, misspelled or quietly added is a failure; the tax engine reads this array by
+     * key, and a key it cannot find is a fee it taxes wrongly or not at all.
+     *
+     * `price_includes_tax` is false because the negotiated amounts of this module are ex-tax by
+     * definition (ADR-012), whatever the catalog's price display is set to; declaring them tax-
+     * inclusive would make core BACK OUT a tax that was never in the number, and undercharge.
+     * `association_item_code` is null because a pallet deposit belongs to the offer, not to any line
+     * of it — which is why these taxables hang off the ADDRESS, the seam
+     * Tax::mapQuoteExtraTaxables() reads, and not off an item as WEEE's do.
      */
-    public function testEachFeeIsDeclaredToTheTaxEngineOnTheAddress(): void
+    public function testTheDeclaredTaxableCarriesTheFeesAmountQuantityAndTaxClassAndNoTax(): void
+    {
+        $this->givenProposalWithFees([new Fee('Pallet deposit', 25.0, 7)]);
+
+        $this->collector->collect($this->quote(), $this->shippingAssignment(), $this->total());
+
+        self::assertCount(1, $this->addressTaxables);
+        self::assertSame(
+            [
+                CommonTaxCollector::KEY_ASSOCIATED_TAXABLE_TYPE => 'salesproposal_fee',
+                CommonTaxCollector::KEY_ASSOCIATED_TAXABLE_CODE => 'salesproposal_fee_0',
+                CommonTaxCollector::KEY_ASSOCIATED_TAXABLE_UNIT_PRICE => 50.0,
+                CommonTaxCollector::KEY_ASSOCIATED_TAXABLE_BASE_UNIT_PRICE => 25.0,
+                CommonTaxCollector::KEY_ASSOCIATED_TAXABLE_QUANTITY => 1,
+                CommonTaxCollector::KEY_ASSOCIATED_TAXABLE_TAX_CLASS_ID => 7,
+                CommonTaxCollector::KEY_ASSOCIATED_TAXABLE_PRICE_INCLUDES_TAX => false,
+                CommonTaxCollector::KEY_ASSOCIATED_TAXABLE_ASSOCIATION_ITEM_CODE => null,
+            ],
+            $this->addressTaxables[0]
+        );
+    }
+
+    /**
+     * Several fees are several taxables, each with ITS OWN tax class — a taxable pallet deposit and a
+     * zero-rated handling charge are not averaged into one line the tax engine has to guess at — and
+     * each with a distinct code, or core would map two fees onto one taxable and tax one of them.
+     * The segment itself is their sum, in both currencies.
+     */
+    public function testEveryFeeIsDeclaredSeparatelyAndTheSegmentIsTheirSum(): void
     {
         $this->givenProposalWithFees([
             new Fee('Pallet deposit', 25.0, 2),
@@ -178,14 +236,10 @@ class ProposalFeeTest extends TestCase
         self::assertCount(2, $this->addressTaxables);
 
         $deposit = $this->addressTaxables[0];
-        self::assertSame('salesproposal_fee', $deposit[CommonTaxCollector::KEY_ASSOCIATED_TAXABLE_TYPE]);
         self::assertSame('salesproposal_fee_0', $deposit[CommonTaxCollector::KEY_ASSOCIATED_TAXABLE_CODE]);
         self::assertSame(50.0, $deposit[CommonTaxCollector::KEY_ASSOCIATED_TAXABLE_UNIT_PRICE]);
         self::assertSame(25.0, $deposit[CommonTaxCollector::KEY_ASSOCIATED_TAXABLE_BASE_UNIT_PRICE]);
-        self::assertSame(1, $deposit[CommonTaxCollector::KEY_ASSOCIATED_TAXABLE_QUANTITY]);
         self::assertSame(2, $deposit[CommonTaxCollector::KEY_ASSOCIATED_TAXABLE_TAX_CLASS_ID]);
-        self::assertFalse($deposit[CommonTaxCollector::KEY_ASSOCIATED_TAXABLE_PRICE_INCLUDES_TAX]);
-        self::assertNull($deposit[CommonTaxCollector::KEY_ASSOCIATED_TAXABLE_ASSOCIATION_ITEM_CODE]);
 
         $rush = $this->addressTaxables[1];
         self::assertSame('salesproposal_fee_1', $rush[CommonTaxCollector::KEY_ASSOCIATED_TAXABLE_CODE]);
@@ -199,9 +253,13 @@ class ProposalFeeTest extends TestCase
     }
 
     /**
-     * A second collect() does not declare the same fees to the tax engine a second time — they would
-     * be taxed twice, and the tax would grow with every step of the checkout. Our own taxables are
-     * stripped first; ANOTHER module's (a WEEE fee, say) are left exactly where they were.
+     * We strip OUR taxables between passes; we do not strip ANYONE ELSE'S.
+     *
+     * The three-pass test above proves we rebuild our own taxables rather than piling them up. It
+     * cannot prove we rebuild them SURGICALLY — a collector that simply cleared the whole array would
+     * satisfy it completely, while silently untaxing the WEEE fee the module next door had declared on
+     * the same address. That is the half this test owns: after a re-collect, a foreign taxable is still
+     * there, byte for byte, and ours have been rebuilt around it.
      */
     public function testASecondCollectRebuildsOurTaxablesAndPreservesForeignOnes(): void
     {
@@ -334,8 +392,13 @@ class ProposalFeeTest extends TestCase
     }
 
     /**
-     * The real Total: its assign-vs-accumulate semantics ARE the subject of the idempotence test, so
-     * it cannot be a mock that records intentions.
+     * A real Total, not a mock that records intentions: the amounts are read back out of it, and
+     * `parent::collect()`'s zeroing of our segment has to really happen for these tests to mean
+     * anything.
+     *
+     * Called ONCE PER COLLECT PASS, never shared between passes — TotalsCollector::collectAddressTotals()
+     * creates a new one from the total factory every time it collects, and a test that reuses a single
+     * Total across passes is testing a lifecycle the framework does not have.
      */
     private function total(): Total
     {

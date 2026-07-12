@@ -81,11 +81,11 @@ charge tomorrow, an offer sent yesterday still says what it said.
 For a quote with no linked proposal — every ordinary cart in the shop — it does nothing and costs
 nothing (the cached negative lookup). For a materialized quote:
 
-1. `collect()` — **reset first, then compute.** `AbstractTotal::collect()` zeroes the segment, then
-   we set the fee amount from the proposal snapshot. It never accumulates onto a previous run: a
-   quote is collected many times (shipping estimate, payment step, checkout), and a collector that
-   adds instead of assigns will quietly triple a fee by the time the order is placed. Idempotence
-   here is not a nicety; it is the difference between charging €25 and charging €75.
+1. `collect()` — set the fee amount from the proposal snapshot. A quote is collected many times
+   (shipping estimate, payment step, place order), and the thing that survives those passes is not
+   the `Total` — Magento builds a fresh one each pass and `AbstractTotal::collect()` zeroes our
+   segment of it — but the **address**. See the correction below: the fee amount is safe by
+   construction; the *taxables on the address* are what we have to rebuild.
 2. Convert base → display (`PriceCurrency::convert`), mirroring FR-6's rule, and set both `amount`
    and `base_amount`.
 3. Hand each fee to the tax engine as an **associated taxable** on the address, carrying its
@@ -95,6 +95,29 @@ nothing (the cached negative lookup). For a materialized quote:
    with the business.
 
 A proposal with **zero fees** produces no segment at all, rather than an empty €0.00 line.
+
+> **Correction — where idempotence actually lives.** An earlier draft of this document (and of the
+> collector's docblocks) claimed the money bug was *accumulation of the fee amount*: "a collector that
+> adds instead of assigns will quietly triple a €25 fee to €75". **That was wrong**, and it was wrong
+> in a way that flattered us — it credited our `setTotalAmount()` for a guarantee the framework was
+> already providing. `TotalsCollector::collectAddressTotals()` (line 249) allocates a **brand-new
+> `Total` on every collect pass**, and `AbstractTotal::collect()` then *assigns* zero to our segment of
+> it. The fee amount therefore cannot accumulate across passes whatever the collector does — even
+> `addTotalAmount()` would produce the right number.
+>
+> The real hazard is one level up: the **`Address` is reused across passes**, and so is its
+> `associated_taxables` array. Appending our taxables without stripping the previous ones declares the
+> same fee to the tax engine again on every pass — two pallet deposits by the payment step, three by
+> place-order — and it is the **TAX** on the fee that multiplies, not the fee. That is what WEEE guards
+> against (`Weee.php:186`), and what `ProposalFee::taxablesOfOtherModules()` guards against here.
+>
+> **How it was caught:** a code review of the test suite, not a failing test — which is the point. The
+> "idempotence" unit test reused a single `Total` across its three `collect()` calls, so
+> `parent::collect()`'s zeroing hid everything; the test would have passed just as green with
+> `addTotalAmount()` in place of `setTotalAmount()`. It was **vacuous**: it could not fail. It has been
+> rewritten to mirror production (a fresh `Total` per pass, one shared address) and now asserts the
+> invariant that actually bites — *exactly one taxable per fee on the address after three passes* —
+> which fails loudly if the strip is removed.
 
 **`SalesRuleExclusion`** — the answer to FR-8.
 
@@ -119,8 +142,10 @@ cart lock guard (unit 004). This is a decision, not an omission.
 
 1. **Every ordinary cart pays nothing.** No fee segment, no extra query (cached negative lookup), no
    behavior change. A pricing extension that taxes the whole shop to serve a few carts is a bug.
-2. **The collector is idempotent.** N runs of `collectTotals()` produce the same fee. Assign, never
-   accumulate.
+2. **The collector is idempotent — on the address.** N runs of `collectTotals()` declare each fee to
+   the tax engine exactly ONCE: our associated taxables are stripped and rebuilt every pass, because
+   the address (unlike the `Total`) survives them. The fee *amount* needs no defence from us; the
+   framework hands each pass a fresh `Total` and zeroes our segment of it.
 3. **We never compute tax.** We declare a taxable and its class; `CommonTaxCollector` computes.
 4. **A materialized quote receives no item-level discount**, so the negotiated price is the price.
 5. **`quote.base_subtotal + <fee segment>` equals the proposal's `grand_total`** (ADR-012) — NOT

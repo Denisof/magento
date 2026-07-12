@@ -89,13 +89,23 @@ class ProposalFee extends AbstractTotal
     /**
      * Put the proposal's negotiated fees into the totals, and declare them to the tax engine.
      *
-     * IDEMPOTENCE IS A MONEY BUG, NOT A NICETY. A quote is collected many times per checkout —
-     * shipping estimate, payment step, place order — so this method ASSIGNS (`setTotalAmount()`)
-     * and never ACCUMULATES (`addTotalAmount()`). A collector that accumulates turns a EUR 25 fee
-     * into EUR 75 by the time the order is placed, and FR-6's post-flight verification would then
-     * abort the activation of a perfectly good offer — the customer could not accept their own
-     * price. The associated taxables are stripped and rebuilt for exactly the same reason (WEEE
-     * does this too, Weee.php:186); left to accumulate they would be taxed three times over.
+     * A quote is collected many times per checkout — shipping estimate, payment step, place order —
+     * so what survives a collect pass, and what does not, is the whole story of this method.
+     *
+     * THE FEE AMOUNT CANNOT ACCUMULATE, AND THAT IS NOT OUR DOING. `TotalsCollector::collectAddress-
+     * Totals()` builds a BRAND-NEW `Total` from the total factory on every pass, and
+     * `AbstractTotal::collect()` then ASSIGNS zero to our segment of it (`_setAmount(0)` →
+     * `$total->setTotalAmount($code, 0)`). The framework guarantees the amount structurally: it would
+     * hold even if this method used `addTotalAmount()`. We use `setTotalAmount()` because assigning a
+     * known total is clearer than accumulating onto a zero we are relying on someone else to have set
+     * — not because accumulating would multiply the fee. It would not.
+     *
+     * THE HAZARD IS THE ADDRESS, WHICH IS *NOT* REBUILT BETWEEN PASSES — and neither is its
+     * `associated_taxables` array. Appending our taxables to it would declare the same fee to the tax
+     * engine once per collect pass: two pallet deposits by the payment step, three by place-order, and
+     * the customer is charged the TAX on a EUR 25 fee three times over. So our taxables are STRIPPED
+     * and rebuilt on every pass (see taxablesOfOtherModules()). WEEE does exactly this, for exactly
+     * this reason (Weee.php:186).
      *
      * The ordinary cart — every cart in the shop that is not a materialized quote — leaves at the
      * early return, having paid for one request-cached lookup whose negative answer is cached.
@@ -214,8 +224,15 @@ class ProposalFee extends AbstractTotal
     /**
      * The address's associated taxables with OURS removed — the ones another module declared stay.
      *
-     * Stripping our own before rebuilding them is what makes a re-collect idempotent; leaving them
-     * would declare the same fee to the tax engine once per collectTotals() of the checkout.
+     * THIS is where the idempotence of the collector actually lives. The `Total` is new on every
+     * collect pass, but the ADDRESS is the same object throughout the checkout, and this array on it
+     * is whatever the last pass left behind. Rebuilding our entries from scratch — rather than
+     * appending to them — is what stops the same fee being handed to the tax engine two, three, four
+     * times and being TAXED that many times over.
+     *
+     * Surgically, though: a foreign taxable (a WEEE fee on the same address) is another module's
+     * declaration to the same tax engine, and dropping it would untax that module's fee. We remove
+     * only what we recognise as ours, by TAXABLE_TYPE.
      *
      * @param Address $address
      * @return array<int, array<string, mixed>>

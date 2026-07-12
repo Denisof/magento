@@ -11,7 +11,7 @@ stories:
 created: 2026-07-11T20:45:00Z
 started: 2026-07-12T15:15:00Z
 completed: null
-current_stage: adr-analysis
+current_stage: test
 stages_completed:
   - name: domain-model
     completed: 2026-07-12T15:50:00Z
@@ -19,6 +19,12 @@ stages_completed:
   - name: technical-design
     completed: 2026-07-12T16:00:00Z
     artifact: ddd-02-technical-design.md
+  - name: adr-analysis
+    completed: 2026-07-12T18:40:00Z
+    artifact: adr-012 (offer vs transaction), adr-013 (linkage integrity) — both authored here; no further ADR needed
+  - name: implement
+    completed: 2026-07-12T19:15:00Z
+    artifact: sales.xml, Model/Total/Quote/ProposalFee, Plugin/SalesRule/ExcludeMaterializedQuotes (310 unit tests)
 
 requires_bolts:
   - 002-proposal-domain

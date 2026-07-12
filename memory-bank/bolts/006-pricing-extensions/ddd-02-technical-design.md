@@ -43,12 +43,30 @@ public function collect(Quote $quote, ShippingAssignmentInterface $assignment, T
 lookup whose *negative* answer is cached (ADR-005), and an early return. A pricing extension that
 taxes the whole shop to serve a handful of carts is a bug, not a feature.
 
-**Idempotence — a money bug, not a nicety.** A quote is collected many times per checkout (shipping
-estimate, payment step, place order). We use `setTotalAmount()` / `setBaseTotalAmount()`
-(**assign**), never `addTotalAmount()` (**accumulate**). `parent::collect()` additionally zeroes the
-address amounts. A collector that accumulates would have tripled a €25 fee to €75 by the time the
-order is placed — and the FR-6 verification would then abort the activation of a perfectly good
-offer.
+**Idempotence — a money bug, but not the one we first named.** A quote is collected many times per
+checkout (shipping estimate, payment step, place order). What matters is what survives a pass.
+
+- **The fee amount is safe, and not because of us.** `TotalsCollector::collectAddressTotals()`
+  (line 249) allocates a **brand-new `Total`** from the total factory on *every* collect pass, and
+  `AbstractTotal::collect()` then *assigns* zero to our segment of it (`_setAmount(0)` →
+  `$total->setTotalAmount($code, 0)`). The amount cannot accumulate across passes **whatever this
+  collector does** — `addTotalAmount()` would produce the same €25. We still use `setTotalAmount()` /
+  `setBaseTotalAmount()` (**assign**), because stating a known total is clearer than accumulating onto
+  a zero someone else was relied upon to set — but that is a readability choice, not a safety one, and
+  it must not be sold as one.
+- **The taxables on the address are NOT safe, and that is ours to get right.** The `Address` object
+  *is* reused across passes, and so is its `associated_taxables` array. Appending our taxables without
+  stripping the previous ones declares the same fee to the tax engine once per pass — and it is the
+  **TAX** on the €25 fee that doubles and triples, not the fee. Hence the `array_filter` below.
+
+> **Correction.** The original text of this section asserted the opposite: that "a collector that
+> accumulates would have tripled a €25 fee to €75". That is false — the framework structurally
+> prevents it. The claim was caught in a **code review of the test that supposedly proved it**: that
+> test reused one `Total` across its three `collect()` calls, so `parent::collect()`'s zeroing masked
+> the difference and the test would have passed identically with `addTotalAmount()`. A test that
+> cannot fail proves nothing. It has been rewritten to mirror production (fresh `Total` per pass, one
+> shared address) and now asserts the invariant that genuinely bites: **exactly one taxable per fee on
+> the address after three passes**.
 
 **Currency.** Fees are base-currency snapshots on the aggregate (ADR-002). `base_amount` is the
 snapshot; `amount` is `PriceCurrency::convert()`ed to display — the same rule FR-6 applies to item
@@ -77,9 +95,13 @@ foreach ($proposal->getFees() as $i => $fee) {
 $address->setAssociatedTaxables($taxables);
 ```
 
-Note the `array_filter`: we **remove our own taxables from a previous run** before adding them, for
-the same idempotence reason — WEEE does exactly this (`Weee.php:186`). We state the fee and its tax
-class; **Magento decides the tax**. A fee with tax class 0 ("None", ADR-012's sibling correction in
+Note the `array_filter`: we **remove our own taxables from a previous pass** before adding them —
+**this is the load-bearing line of the whole collector**, because the address (unlike the `Total`)
+lives across passes, and appending here would tax the same fee twice, then three times. WEEE does
+exactly this, for exactly this reason (`Weee.php:186`). Note also that it strips *ours only*, by
+`KEY_ASSOCIATED_TAXABLE_TYPE`: clearing the array wholesale would untax a WEEE fee declared on the
+same address by the module next door. We state the fee and its tax class; **Magento decides the
+tax**. A fee with tax class 0 ("None", ADR-012's sibling correction in
 bolt 004) is still added to the totals but declared with class 0, and core taxes it at nothing.
 
 **`fetch()`** returns the segment for display, carrying the **negotiated label** — "Pallet deposit
@@ -142,8 +164,10 @@ Vendor/SalesProposal/
 
 ### Verification (Stage 4/5 exit checks)
 
-1. **Idempotence**: `collectTotals()` three times → the fee is identical each time (the test that
-   would have caught a €25 fee becoming €75).
+1. **Idempotence**: three collect passes — each with a **fresh `Total`**, as `TotalsCollector` really
+   does, over one shared address — leave the fee identical AND leave **exactly one associated taxable
+   per fee** on the address. The second half is the half that can fail: it is what stops the tax on the
+   fee being charged once per pass. (Verified by deleting the strip and watching the test go red.)
 2. **Ordinary carts pay nothing**: no fee segment, no extra query beyond the cached negative lookup,
    totals byte-identical to a store without the module.
 3. **Tax**: a fee with a taxable class produces the correct tax **computed by core**, folded into the
