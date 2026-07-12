@@ -3,12 +3,13 @@ id: 002-fee-tax-integration
 unit: 005-pricing-extensions
 intent: 001-immutable-quote-system
 story_type: orders
-status: ready
+status: complete
 priority: must
-created: 2026-07-11T20:40:00Z
+created: '2026-07-11T20:40:00Z'
 assigned_bolt: 006-pricing-extensions
-implemented: false
-depends_on: [001-custom-fee-totals-collector]
+implemented: true
+depends_on:
+  - 001-custom-fee-totals-collector
 ---
 
 # Story: 002-fee-tax-integration

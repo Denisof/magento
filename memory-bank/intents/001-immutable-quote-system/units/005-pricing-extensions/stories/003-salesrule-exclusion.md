@@ -3,11 +3,11 @@ id: 003-salesrule-exclusion
 unit: 005-pricing-extensions
 intent: 001-immutable-quote-system
 story_type: orders
-status: ready
+status: complete
 priority: must
-created: 2026-07-11T20:40:00Z
+created: '2026-07-11T20:40:00Z'
 assigned_bolt: 006-pricing-extensions
-implemented: false
+implemented: true
 depends_on: []
 ---
 
