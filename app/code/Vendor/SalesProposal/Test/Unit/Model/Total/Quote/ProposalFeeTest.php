@@ -182,6 +182,40 @@ class ProposalFeeTest extends TestCase
     }
 
     /**
+     * THE BILLING ADDRESS IS CHARGED NOTHING — and this is a money bug, not a tidiness one.
+     *
+     * TotalsCollector::collect() runs every collector over EVERY address of the quote and then SUMS
+     * each address's grand total into the quote's. A physical quote has two addresses, and the billing
+     * one carries no items: its shipping assignment is empty. A collector that writes the fee there as
+     * well is a collector that charges it TWICE — and base_subtotal, which FR-6 pins, does not move, so
+     * the verification passes and the overcharge ships to the customer.
+     *
+     * Every core collector that handles money guards this the same way, on the assignment's items
+     * rather than on the address type: Subtotal, Tax, Shipping, and SalesRule's Discount. The guard is
+     * on the items because a VIRTUAL quote has no shipping address at all and hangs its items off the
+     * billing one — an address-type check would then charge nothing to anybody.
+     */
+    public function testTheBillingAddressOfAPhysicalQuoteIsChargedNothing(): void
+    {
+        $this->givenProposalWithFees([new Fee('Pallet deposit', 25.0, 2)]);
+
+        $total = $this->total();
+
+        // The billing address's assignment: no items on it, because the goods are on the shipping one.
+        $this->collector->collect($this->quote(), $this->shippingAssignment([]), $total);
+
+        // Zero, and cast rather than asserted identical: the 0 on the segment is the one
+        // AbstractTotal::collect() wrote when it reset us, and core resets with an INT.
+        self::assertEqualsWithDelta(0.0, (float)$total->getBaseTotalAmount(ProposalFee::COLLECTOR_CODE), 0.001);
+        self::assertEqualsWithDelta(0.0, (float)$total->getTotalAmount(ProposalFee::COLLECTOR_CODE), 0.001);
+        self::assertSame([], $this->addressTaxables, 'Nothing is declared to the tax engine there either.');
+        self::assertNull(
+            $this->collector->fetch($this->quote(), $total),
+            'And there is no second fee line to render on the billing address.'
+        );
+    }
+
+    /**
      * THE TAX SEAM, KEY BY KEY. This is the entire contract between this module and the tax engine:
      * an amount, a quantity, a tax class — and no tax. Asserted as a WHOLE-ARRAY equality, so a key
      * that is missing, misspelled or quietly added is a failure; the tax engine reads this array by
@@ -423,8 +457,16 @@ class ProposalFeeTest extends TestCase
      * getAssociatedTaxables()/setAssociatedTaxables() are DataObject magic methods, so they have to be
      * added to the double explicitly — and they are backed by real storage, because "what is on the
      * address after the second run" is the question being asked.
+     *
+     * The assignment CARRIES AN ITEM, and that is not decoration. TotalsCollector runs every collector
+     * over every address of the quote, and the billing address of a physical quote has an empty
+     * assignment; a collector that ignores the assignment's items writes the fee there too and the
+     * customer is charged it twice (testTheBillingAddressOfAPhysicalQuoteIsChargedNothing). An
+     * assignment with no items is not the normal case — it is the second address.
+     *
+     * @param array<int, mixed> $items
      */
-    private function shippingAssignment(): ShippingAssignmentInterface
+    private function shippingAssignment(array $items = ['an item']): ShippingAssignmentInterface
     {
         $address = $this->getMockBuilder(Address::class)
             ->disableOriginalConstructor()
@@ -448,6 +490,7 @@ class ProposalFeeTest extends TestCase
 
         $assignment = $this->createMock(ShippingAssignmentInterface::class);
         $assignment->method('getShipping')->willReturn($shipping);
+        $assignment->method('getItems')->willReturn($items);
 
         return $assignment;
     }

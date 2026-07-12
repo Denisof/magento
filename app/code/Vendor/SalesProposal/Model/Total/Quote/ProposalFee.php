@@ -122,6 +122,24 @@ class ProposalFee extends AbstractTotal
     ): self {
         parent::collect($quote, $shippingAssignment, $total);
 
+        // ONE ASSIGNMENT CARRIES THE GOODS, AND THE FEE BELONGS TO IT.
+        //
+        // TotalsCollector::collect() runs every collector over EVERY address of the quote — a physical
+        // quote has two, billing and shipping — and then SUMS each address's grand total into the
+        // quote's. The billing address of a physical quote holds no items and no money; its assignment
+        // is empty. A fee written there as well is a fee the customer is CHARGED TWICE: EUR 25 of goods
+        // fees arrive at the order as EUR 50, and base_subtotal — which the FR-6 verification pins — does
+        // not move, so the check passes and the overcharge ships.
+        //
+        // Core guards this in exactly one way, and every collector that handles money does it: Subtotal,
+        // Tax, Shipping and SalesRule's Discount all bail out on an assignment with no items. It is also
+        // why the guard is on the ITEMS and not on the address type — a virtual quote has no shipping
+        // address at all and its items hang off the billing one, and the same line handles that.
+        $items = $shippingAssignment->getItems();
+        if ($items === null || $items === []) {
+            return $this;
+        }
+
         $fees = $this->feesOf($quote);
         if ($fees === []) {
             return $this;
