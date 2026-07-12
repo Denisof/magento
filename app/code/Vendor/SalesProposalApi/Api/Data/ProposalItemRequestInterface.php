@@ -14,6 +14,10 @@ use Magento\Framework\Api\ExtensibleDataInterface;
  * the proposal an item belongs to comes from the route, never from the body, so an item cannot be
  * grafted onto someone else's proposal.
  *
+ * The @return annotations restate the native types on purpose: Magento's TypeProcessor reads the
+ * docblock, not the signature, when it builds the REST schema, and a public method without one makes
+ * the webapi config fail to compile. See FeeInterface for the full note.
+ *
  * @api
  */
 interface ProposalItemRequestInterface extends ExtensibleDataInterface
@@ -29,41 +33,61 @@ interface ProposalItemRequestInterface extends ExtensibleDataInterface
 
     /**
      * Get the SKU of the offered product.
+     *
+     * @return string
      */
     public function getSku(): string;
 
     /**
      * Set the SKU of the offered product.
+     *
+     * @param string $sku
+     * @return $this
      */
     public function setSku(string $sku): ProposalItemRequestInterface;
 
     /**
      * Get the offered quantity; must be greater than zero.
+     *
+     * @return float
      */
     public function getQty(): float;
 
     /**
      * Set the offered quantity.
+     *
+     * @param float $qty
+     * @return $this
      */
     public function setQty(float $qty): ProposalItemRequestInterface;
 
     /**
      * Get the negotiated unit price in base currency; zero is legal, negative is not.
+     *
+     * @return float
      */
     public function getNegotiatedPrice(): float;
 
     /**
      * Set the negotiated unit price in base currency.
+     *
+     * @param float $negotiatedPrice
+     * @return $this
      */
     public function setNegotiatedPrice(float $negotiatedPrice): ProposalItemRequestInterface;
 
     /**
      * Get the requested position of the item within the proposal.
+     *
+     * @return int
      */
     public function getSortOrder(): int;
 
     /**
      * Set the requested position of the item within the proposal.
+     *
+     * @param int $sortOrder
+     * @return $this
      */
     public function setSortOrder(int $sortOrder): ProposalItemRequestInterface;
 

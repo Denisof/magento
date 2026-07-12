@@ -19,6 +19,13 @@
     <preference for="Vendor\SalesProposalApi\Api\ProposalManagementInterface"
                 type="Vendor\SalesProposal\Model\ProposalManagement"/>
     <!--
+        The read side is a contract of its own (bolt 005): management is the write contract, and ADR-010
+        keeps it free of caller-supplied identity, while the customer-plane reads need the customerId the
+        webapi framework forces in from the token.
+    -->
+    <preference for="Vendor\SalesProposalApi\Api\ProposalQueryInterface"
+                type="Vendor\SalesProposal\Model\ProposalQuery"/>
+    <!--
         The request contracts are the client-settable surface (ADR-004): they are what a REST body is
         deserialized into, so the aggregate never is.
     -->

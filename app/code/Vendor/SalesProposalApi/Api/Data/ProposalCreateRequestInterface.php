@@ -18,6 +18,10 @@ use Magento\Framework\Api\ExtensibleDataInterface;
  * Everything else is derived server-side: status by the state machine, the money by the repository,
  * the creator by the actor resolver, the currency snapshot by the store.
  *
+ * The @return annotations restate the native types on purpose: Magento's TypeProcessor reads the
+ * docblock, not the signature, when it builds the REST schema, and a public method without one makes
+ * the webapi config fail to compile. See FeeInterface for the full note.
+ *
  * @api
  */
 interface ProposalCreateRequestInterface extends ExtensibleDataInterface
@@ -35,41 +39,61 @@ interface ProposalCreateRequestInterface extends ExtensibleDataInterface
 
     /**
      * Get the human-readable proposal name.
+     *
+     * @return string
      */
     public function getName(): string;
 
     /**
      * Set the human-readable proposal name.
+     *
+     * @param string $name
+     * @return $this
      */
     public function setName(string $name): ProposalCreateRequestInterface;
 
     /**
      * Get the identifier of the customer the proposal is addressed to.
+     *
+     * @return int
      */
     public function getCustomerId(): int;
 
     /**
      * Set the identifier of the customer the proposal is addressed to.
+     *
+     * @param int $customerId
+     * @return $this
      */
     public function setCustomerId(int $customerId): ProposalCreateRequestInterface;
 
     /**
      * Get the store the proposal belongs to.
+     *
+     * @return int
      */
     public function getStoreId(): int;
 
     /**
      * Set the store the proposal belongs to.
+     *
+     * @param int $storeId
+     * @return $this
      */
     public function setStoreId(int $storeId): ProposalCreateRequestInterface;
 
     /**
      * Get the customer's own reference, typically a purchase order number.
+     *
+     * @return string|null
      */
     public function getCustomerReference(): ?string;
 
     /**
      * Set the customer's own reference.
+     *
+     * @param string|null $customerReference
+     * @return $this
      */
     public function setCustomerReference(?string $customerReference): ProposalCreateRequestInterface;
 
@@ -84,6 +108,7 @@ interface ProposalCreateRequestInterface extends ExtensibleDataInterface
      * Set the requested expiry moment.
      *
      * @param string|null $expiresAt UTC timestamp, 'Y-m-d H:i:s'; must be strictly in the future.
+     * @return $this
      */
     public function setExpiresAt(?string $expiresAt): ProposalCreateRequestInterface;
 
@@ -98,6 +123,7 @@ interface ProposalCreateRequestInterface extends ExtensibleDataInterface
      * Set the custom fees requested on the proposal.
      *
      * @param \Vendor\SalesProposalApi\Api\Data\FeeInterface[] $fees
+     * @return $this
      */
     public function setFees(array $fees): ProposalCreateRequestInterface;
 

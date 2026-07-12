@@ -1,0 +1,114 @@
+<?xml version="1.0"?>
+<!--
+    The REST surface of the Sales Proposal bounded context: two planes, and the line between them is
+    the most security-relevant thing in this module.
+
+    SALES PLANE (admin token / OAuth integration) — one ACL resource per operation, so a read-only
+    integration cannot create, and a creating one cannot revoke.
+
+    CUSTOMER PLANE (`self`) — and `self` proves *authentication*, not *ownership*. It says "some
+    customer is logged in", never "this proposal is yours". Two layers close that gap, and both are
+    required:
+
+      1. Here: <parameter name="customerId" force="true">%customer_id%</parameter> — the framework
+         substitutes the token's customer id and DISCARDS any client-supplied value (core's own
+         pattern, module-quote/etc/webapi.xml). The client cannot even name another customer.
+      2. In the service: Vendor\SalesProposal\Model\OwnershipValidator, which is what still protects
+         the rule when the caller is the Hyvä controller — no webapi, no `force` attribute.
+
+    ROUTE MATCHING, /mine vs /:proposalId — the ordering below is deliberate but, it turns out, not
+    load-bearing, and it is worth recording why rather than leaving a superstition in the file.
+    Magento\Webapi\Model\Rest\Config::getRestRoutes() first tries an EXACT match on the request path:
+    '/V1/sales-proposals/mine' is a literal route, so it is returned immediately and
+    '/V1/sales-proposals/:proposalId' is never even considered. For paths that need a variable
+    (/mine/:proposalId), the routes are ksort()ed by URL — document order is discarded — and
+    Magento\Webapi\Controller\Rest\Router::match() array_pop()s the LAST match, which is why core can
+    safely declare /V1/carts/:cartId before /V1/carts/mine. So "mine" cannot be swallowed as a
+    proposalId, and this is asserted from the outside, not assumed.
+
+    /V1/sales-proposals/mine/:proposalId/enable belongs to bolt 009 and is deliberately absent.
+-->
+<routes xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Webapi:etc/webapi.xsd">
+
+    <!-- ==================== Customer plane: `self` + forced identity ==================== -->
+
+    <route url="/V1/sales-proposals/mine" method="GET">
+        <service class="Vendor\SalesProposalApi\Api\ProposalQueryInterface" method="listMine"/>
+        <resources>
+            <resource ref="self"/>
+        </resources>
+        <data>
+            <parameter name="customerId" force="true">%customer_id%</parameter>
+        </data>
+    </route>
+    <route url="/V1/sales-proposals/mine/:proposalId" method="GET">
+        <service class="Vendor\SalesProposalApi\Api\ProposalQueryInterface" method="getMine"/>
+        <resources>
+            <resource ref="self"/>
+        </resources>
+        <data>
+            <parameter name="customerId" force="true">%customer_id%</parameter>
+        </data>
+    </route>
+
+    <!-- ==================== Sales plane: granular ACL ==================== -->
+
+    <route url="/V1/sales-proposals" method="POST">
+        <service class="Vendor\SalesProposalApi\Api\ProposalManagementInterface" method="create"/>
+        <resources>
+            <resource ref="Vendor_SalesProposal::create"/>
+        </resources>
+    </route>
+    <route url="/V1/sales-proposals" method="GET">
+        <service class="Vendor\SalesProposalApi\Api\ProposalRepositoryInterface" method="getList"/>
+        <resources>
+            <resource ref="Vendor_SalesProposal::view_all"/>
+        </resources>
+    </route>
+    <route url="/V1/sales-proposals/:proposalId" method="GET">
+        <service class="Vendor\SalesProposalApi\Api\ProposalRepositoryInterface" method="get"/>
+        <resources>
+            <resource ref="Vendor_SalesProposal::view_all"/>
+        </resources>
+    </route>
+    <route url="/V1/sales-proposals/:proposalId" method="DELETE">
+        <service class="Vendor\SalesProposalApi\Api\ProposalManagementInterface" method="revoke"/>
+        <resources>
+            <resource ref="Vendor_SalesProposal::revoke"/>
+        </resources>
+    </route>
+    <!--
+        Opening is composing, not managing items: it publishes the offer the sales side has been
+        drafting, so it shares the ::create permission rather than earning a fifth one.
+    -->
+    <route url="/V1/sales-proposals/:proposalId/open" method="POST">
+        <service class="Vendor\SalesProposalApi\Api\ProposalManagementInterface" method="open"/>
+        <resources>
+            <resource ref="Vendor_SalesProposal::create"/>
+        </resources>
+    </route>
+    <route url="/V1/sales-proposals/:proposalId/items" method="POST">
+        <service class="Vendor\SalesProposalApi\Api\ProposalManagementInterface" method="addItems"/>
+        <resources>
+            <resource ref="Vendor_SalesProposal::manage_items"/>
+        </resources>
+    </route>
+    <route url="/V1/sales-proposals/:proposalId/items/:itemId" method="DELETE">
+        <service class="Vendor\SalesProposalApi\Api\ProposalManagementInterface" method="removeItem"/>
+        <resources>
+            <resource ref="Vendor_SalesProposal::manage_items"/>
+        </resources>
+    </route>
+    <!--
+        The sales-plane equivalent of /mine: a representative may list any customer's proposals. The
+        customer scope comes from the path, never from the search criteria, so the two cannot disagree
+        about whose proposals were requested.
+    -->
+    <route url="/V1/customers/:customerId/sales-proposals" method="GET">
+        <service class="Vendor\SalesProposalApi\Api\ProposalQueryInterface" method="listForCustomer"/>
+        <resources>
+            <resource ref="Vendor_SalesProposal::view_all"/>
+        </resources>
+    </route>
+</routes>

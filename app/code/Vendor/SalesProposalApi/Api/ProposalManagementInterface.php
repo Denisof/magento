@@ -22,7 +22,14 @@ use Vendor\SalesProposalApi\Api\Data\ProposalInterface;
  *    `?TransitionContext $actor = null` appears on any method below, the audit trail's "who"
  *    becomes client-supplied and ADR-010 is void.
  *
+ * There is deliberately no $customerId on this interface either — the customer-plane reads that need
+ * one live on ProposalQueryInterface, so that rule 2 stays visible here rather than diluted.
+ *
  * Status itself is written exclusively by the domain state machine behind this service.
+ *
+ * The @return annotations restate the native types on purpose: Magento's TypeProcessor reads the
+ * docblock, not the signature, when it builds the REST schema, and a public method without one makes
+ * the webapi config fail to compile. See Data\FeeInterface for the full note.
  *
  * @api
  */
@@ -31,6 +38,8 @@ interface ProposalManagementInterface
     /**
      * Create a proposal in the draft status and announce it.
      *
+     * @param \Vendor\SalesProposalApi\Api\Data\ProposalCreateRequestInterface $request
+     * @return \Vendor\SalesProposalApi\Api\Data\ProposalInterface
      * @throws \Vendor\SalesProposalApi\Api\Exception\ProposalValidationException When the request is invalid.
      * @throws \Magento\Framework\Exception\AuthorizationException When the caller's identity is unresolvable.
      * @throws \Magento\Framework\Exception\CouldNotSaveException When persistence fails.
@@ -42,6 +51,7 @@ interface ProposalManagementInterface
      *
      * @param int $proposalId
      * @param \Vendor\SalesProposalApi\Api\Data\ProposalItemRequestInterface[] $items
+     * @return \Vendor\SalesProposalApi\Api\Data\ProposalInterface
      * @throws \Magento\Framework\Exception\NoSuchEntityException When no proposal has that identifier.
      * @throws \Vendor\SalesProposalApi\Api\Exception\ProposalValidationException When an item is invalid.
      * @throws \Vendor\SalesProposalApi\Api\Exception\ProposalStateConflictException When the proposal is not a draft.
@@ -51,6 +61,9 @@ interface ProposalManagementInterface
     /**
      * Remove an item from a draft proposal and recompute its grand total.
      *
+     * @param int $proposalId
+     * @param int $itemId
+     * @return \Vendor\SalesProposalApi\Api\Data\ProposalInterface
      * @throws \Magento\Framework\Exception\NoSuchEntityException When the proposal or the item does not exist.
      * @throws \Vendor\SalesProposalApi\Api\Exception\ProposalStateConflictException When the proposal is not a draft.
      */
@@ -59,6 +72,8 @@ interface ProposalManagementInterface
     /**
      * Publish a draft proposal to its customer, moving it to the open status.
      *
+     * @param int $proposalId
+     * @return \Vendor\SalesProposalApi\Api\Data\ProposalInterface
      * @throws \Magento\Framework\Exception\NoSuchEntityException When no proposal has that identifier.
      * @throws \Magento\Framework\Exception\AuthorizationException When the caller's identity is unresolvable.
      * @throws \Vendor\SalesProposalApi\Api\Exception\InvalidTransitionException When the proposal is not a draft.
@@ -68,6 +83,8 @@ interface ProposalManagementInterface
     /**
      * Withdraw a draft or open proposal, moving it to the revoked status.
      *
+     * @param int $proposalId
+     * @return \Vendor\SalesProposalApi\Api\Data\ProposalInterface
      * @throws \Magento\Framework\Exception\NoSuchEntityException When no proposal has that identifier.
      * @throws \Magento\Framework\Exception\AuthorizationException When the caller's identity is unresolvable.
      * @throws \Vendor\SalesProposalApi\Api\Exception\InvalidTransitionException When the status forbids revocation.
@@ -83,7 +100,9 @@ interface ProposalManagementInterface
      * aggregate and materialization is delegated to MaterializerInterface, which builds the native
      * quote; the proposal then moves to the activated status.
      *
+     * @param int $proposalId
      * @param bool $acceptTerms Explicit terms and conditions acceptance; must be true.
+     * @return \Vendor\SalesProposalApi\Api\Data\ProposalInterface
      * @throws \Magento\Framework\Exception\NoSuchEntityException When no proposal has that identifier.
      * @throws \Vendor\SalesProposalApi\Api\Exception\ProposalValidationException When terms are not accepted.
      * @throws \Vendor\SalesProposalApi\Api\Exception\InvalidTransitionException When the proposal is not open.
