@@ -30,4 +30,34 @@
     -->
     <preference for="Vendor\SalesProposalApi\Api\Data\ProposalSearchResultsInterface"
                 type="Vendor\SalesProposal\Model\ProposalSearchResults"/>
+
+    <!--
+        The audit channel, separate by construction rather than by convention: its own Monolog channel,
+        its own handler, its own file. Nothing else writes to it, so a compliance reader never has to
+        grep operational noise out of the history.
+
+        The handler is a real class rather than a virtualType of Magento\Framework\Logger\Handler\Base
+        because Base's constructor hardcodes setFormatter(new LineFormatter(...)), and di.xml can pass
+        constructor arguments but cannot call a setter afterwards — a virtualType alone would emit
+        "[timestamp] channel.INFO: audit [] []" instead of the JSON line FR-15 asks for.
+    -->
+    <virtualType name="Vendor\SalesProposal\Logger\AuditLogger" type="Magento\Framework\Logger\Monolog">
+        <arguments>
+            <argument name="name" xsi:type="string">salesProposalAudit</argument>
+            <argument name="handlers" xsi:type="array">
+                <item name="audit" xsi:type="object">Vendor\SalesProposal\Logger\AuditHandler</item>
+            </argument>
+        </arguments>
+    </virtualType>
+
+    <!--
+        Two loggers, on purpose (ADR-007): $auditLogger is the compliance trail, $logger is the default
+        operational channel where a failure to write that trail gets reported. The observer fails soft,
+        and it can only do that if it still has somewhere to complain.
+    -->
+    <type name="Vendor\SalesProposal\Observer\AuditTrailObserver">
+        <arguments>
+            <argument name="auditLogger" xsi:type="object">Vendor\SalesProposal\Logger\AuditLogger</argument>
+        </arguments>
+    </type>
 </config>

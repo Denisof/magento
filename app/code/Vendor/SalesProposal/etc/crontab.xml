@@ -1,0 +1,17 @@
+<?xml version="1.0"?>
+<!--
+    Every five minutes, the sweep persists expiry as a real transition (ADR-009). The interval is not a
+    correctness parameter: a proposal that expired four minutes ago is already refused by ExpiryChecker,
+    whatever the stored status still says. The cron exists to make "expired" queryable, not to make it
+    true — so a slower schedule costs freshness in listings, never a sale at a withdrawn price.
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:Cron/etc/crontab.xsd">
+    <group id="default">
+        <job name="vendor_salesproposal_expire"
+             instance="Vendor\SalesProposal\Cron\ExpireProposals"
+             method="execute">
+            <schedule>*/5 * * * *</schedule>
+        </job>
+    </group>
+</config>

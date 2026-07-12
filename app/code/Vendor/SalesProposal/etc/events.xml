@@ -1,0 +1,31 @@
+<?xml version="1.0"?>
+<!--
+    One observer, seven subscriptions. The audit trail is a cross-cutting concern, not seven concerns:
+    the payloads differ, but "write down who did what, when, from where, and how it ended" does not.
+    An eighth event costs one <event> block here, not a new class.
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:Event/etc/events.xsd">
+    <event name="salesproposal_created">
+        <observer name="salesProposalAuditTrail" instance="Vendor\SalesProposal\Observer\AuditTrailObserver"/>
+    </event>
+    <event name="salesproposal_opened">
+        <observer name="salesProposalAuditTrail" instance="Vendor\SalesProposal\Observer\AuditTrailObserver"/>
+    </event>
+    <event name="salesproposal_activated">
+        <observer name="salesProposalAuditTrail" instance="Vendor\SalesProposal\Observer\AuditTrailObserver"/>
+    </event>
+    <event name="salesproposal_ordered">
+        <observer name="salesProposalAuditTrail" instance="Vendor\SalesProposal\Observer\AuditTrailObserver"/>
+    </event>
+    <event name="salesproposal_revoked">
+        <observer name="salesProposalAuditTrail" instance="Vendor\SalesProposal\Observer\AuditTrailObserver"/>
+    </event>
+    <event name="salesproposal_expired">
+        <observer name="salesProposalAuditTrail" instance="Vendor\SalesProposal\Observer\AuditTrailObserver"/>
+    </event>
+    <!-- Not a state change, but an audit record all the same: result 'blocked' (FR-15). -->
+    <event name="salesproposal_modification_blocked">
+        <observer name="salesProposalAuditTrail" instance="Vendor\SalesProposal\Observer\AuditTrailObserver"/>
+    </event>
+</config>
