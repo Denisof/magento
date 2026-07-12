@@ -104,4 +104,20 @@
         <plugin name="salesProposalAttachProposalToOrder"
                 type="Vendor\SalesProposal\Plugin\Order\AttachProposal"/>
     </type>
+
+    <!--
+        FR-8: an automatic cart price rule must not stack on prices the sales side already negotiated
+        down. The plugin marks a materialized quote's items no_discount before core's discount
+        collector runs, and core does the rest.
+
+        On the CONCRETE collector, not on an interface: Magento\SalesRule\Model\Quote\Discount is what
+        sales.xml names at sort 300 and what the totals pipeline instantiates; there is no contract
+        between us and it. Global area, like the order plugin: a quote is collected from the
+        storefront, from REST, and from admin order creation, and "was this price negotiated?" has the
+        same answer in all three.
+    -->
+    <type name="Magento\SalesRule\Model\Quote\Discount">
+        <plugin name="salesProposalExcludeMaterializedQuotes"
+                type="Vendor\SalesProposal\Plugin\SalesRule\ExcludeMaterializedQuotes"/>
+    </type>
 </config>

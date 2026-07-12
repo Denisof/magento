@@ -1,0 +1,33 @@
+<?xml version="1.0"?>
+<!--
+    The fee segment's position in the quote totals pipeline is the whole design, so it is stated here
+    rather than left to chance:
+
+        100  subtotal          the negotiated prices
+        200  tax_subtotal
+        225  weee              (the pattern we follow)
+        230  salesproposal_fee ← ours: the fee amount, and the fee DECLARED as a taxable
+        300  discount          silenced for materialized quotes (Plugin\SalesRule\ExcludeMaterializedQuotes)
+        350  shipping
+        450  tax               taxes what we declared, and folds that tax into `tax` itself
+        550  grand_total       sums every segment above, ours included
+
+    230 is after the subtotal it must not disturb and before BOTH the discount (300) and the tax
+    (450) that have to see the fee. There is deliberately no second, post-tax collector: core's
+    Tax::processExtraTaxables() already folds an associated taxable's tax into the tax total, and
+    re-implementing that here would make this module a pricing engine, which it is not.
+
+    No order_invoice / order_creditmemo sections: the fee is not a column on a core sales table
+    (ADR-012). The money reaches the order inside base_grand_total, and the fee LINE is rendered from
+    the proposal via the order_id linkage the module already owns.
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Sales:etc/sales.xsd">
+    <section name="quote">
+        <group name="totals">
+            <item name="salesproposal_fee"
+                  instance="Vendor\SalesProposal\Model\Total\Quote\ProposalFee"
+                  sort_order="230"/>
+        </group>
+    </section>
+</config>
