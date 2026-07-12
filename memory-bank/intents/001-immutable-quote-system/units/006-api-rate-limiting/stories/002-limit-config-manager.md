@@ -50,7 +50,7 @@ depends_on: []
 |----------|-------------------|
 | Unknown identity type in context | `RuntimeException` thrown (core precedent) — surfaces as a misconfiguration, never a silent zero limit |
 | Config value missing/empty at store scope | Falls back to `config.xml` defaults (100/3600); cast to int, no fatals |
-| Zero or negative configured limit | Value passed through as configured — admin misconfiguration is visible, not silently corrected; documented in field comment (story 003) |
+| Zero or negative configured limit | Normalized to UNLIMITED (`PHP_INT_MAX`), documented in the field comment (story 003). Amended at the bolt-012 design gate: core's `SlidingWindowEnforcer` rejects when `count > limit`, so a literal `0` means "reject request #1" — a blank or zeroed field would lock every customer out of the module, which is the opposite of a visible misconfiguration |
 | Different store scopes with different thresholds | Store-scope read returns the current store's values |
 
 ## Out of Scope

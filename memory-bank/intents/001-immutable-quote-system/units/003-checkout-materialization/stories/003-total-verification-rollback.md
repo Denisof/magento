@@ -21,11 +21,11 @@ depends_on: [001-materializer-quote-build]
 
 ## Acceptance Criteria
 
-- [ ] **Given** materialization has built the quote, **When** full `collectTotals()` completes, **Then** `quote.base_grand_total` is compared against the proposal `grand_total` (fee-inclusive) and the operation only commits on equality
-- [ ] **Given** the collected `base_grand_total` does not equal the proposal `grand_total`, **When** verification fails, **Then** the WHOLE operation aborts via DB-transactional full rollback: no materialized quote persists, `materialized_quote_id` is not linked, and the proposal status is unchanged (still `open`)
+- [ ] **Given** materialization has built the quote, **When** full `collectTotals()` completes, **Then** `quote.base_subtotal + fee segment (base)` is compared against the proposal `grand_total` (ADR-012 — comparing `base_grand_total`, which carries tax + shipping, would abort every activation in a taxed store) and the operation only commits on equality
+- [ ] **Given** the collected `base_subtotal + fee segment` does not equal the proposal `grand_total`, **When** verification fails, **Then** the WHOLE operation aborts via DB-transactional full rollback: no materialized quote persists, `materialized_quote_id` is not linked, and the proposal status is unchanged (still `open`)
 - [ ] **Given** any step of the materialization sequence throws (item add, fee application, totals collection, linkage, transition), **When** the failure occurs, **Then** the same transaction boundary rolls back everything — no half-materialized quote, no partial state (reliability NFR)
 - [ ] **Given** verification fails, **When** the rollback completes, **Then** the customer's previously active cart is left usable (activation failure does not strand the customer without a cart) and the caller receives a domain-specific exception with an actionable message
-- [ ] **Given** verification passes, **When** the transaction commits, **Then** an integration test with differing display currency proves `quote.base_grand_total` equals the proposal total after full `collectTotals()` (base-currency comparison, immune to display-currency rounding)
+- [ ] **Given** verification passes, **When** the transaction commits, **Then** an integration test with differing display currency proves `quote.base_subtotal + fee segment (base)` equals the proposal total after full `collectTotals()` (base-currency comparison, immune to display-currency rounding; ADR-012)
 
 ## Acceptance Criteria (CORRECTED — ADR-012, 2026-07-12)
 
@@ -35,7 +35,7 @@ depends_on: [001-materializer-quote-build]
 
 ## Technical Notes
 
-- Verification compares in **base** currency: proposal `grand_total` is fee-inclusive (fees + fee tax collected by the unit 005 pre-tax collector per FR-11) vs `quote.base_grand_total` after a genuine full `collectTotals()` — never a re-implemented total
+- Verification compares in **base** currency: proposal `grand_total` is fee-inclusive (fees collected by the unit 005 pre-tax collector per FR-11 — the fee AMOUNT, not its tax) vs `quote.base_subtotal + fee segment (base)` after a genuine full `collectTotals()` — never a re-implemented total, and never `base_grand_total`, which legitimately carries tax + shipping on top (ADR-012)
 - Single DB transaction wraps the entire sequence from quote creation through linkage and `open → activated` transition; verification failure or any exception triggers rollback of that one transaction
 - Use the framework float-comparison utility (never `==` on floats) when asserting monetary equality
 - Quote operations via `CartManagementInterface`/`CartRepositoryInterface` inside the transaction; be deliberate about what the transaction covers so a rollback also undoes the active-cart deactivation performed in story 001
@@ -55,7 +55,7 @@ depends_on: [001-materializer-quote-build]
 
 | Scenario | Expected Behavior |
 |----------|-------------------|
-| Tax configuration changed since proposal creation, shifting fee tax | `base_grand_total` mismatch → full rollback, proposal stays `open`, actionable error |
+| Tax configuration changed since proposal creation, shifting fee tax | tax rides on top and does not move `base_subtotal + fee segment` — the invariant HOLDS and activation proceeds; the store switching to tax-INCLUSIVE prices is the dangerous case, refused at pre-flight (ADR-012) |
 | Sub-cent floating point difference from rounding | Equality asserted with the framework float-comparison utility at monetary precision; genuine drift still fails |
 | Exception thrown after `materialized_quote_id` linkage but before commit | Rollback removes linkage and quote together — no orphaned linkage |
 | Unit 005 fee collector missing from the totals pipeline at runtime | Fee-inclusive total cannot match → verification fails safely with rollback (no silent fee loss) |

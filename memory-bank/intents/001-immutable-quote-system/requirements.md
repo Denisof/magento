@@ -162,6 +162,12 @@ FR-8, FR-11, FR-13 and the currency/tax decisions below.
   - `CartItemRepositoryInterface::save/deleteById` (items/qty — also load-bearing for
     price integrity: core `Updater` silently wipes `custom_price` on qty updates)
   - `CouponManagementInterface::set/remove`
+  - **Storefront cart plane (added at the bolt-010 design gate — this list originally
+    forgot it):** `Checkout\Model\Cart::addProduct/addProductsByIds/updateItems/
+    updateItem/removeItem`, plus the `Checkout\Controller\Cart\UpdateItemQty`
+    controller, which sets qty on the session quote item directly with no service
+    seam. The cart PAGE never calls `CartItemRepositoryInterface`; without these
+    seams FR-16's "enforcement is server-side" is false for every browser user
   - `Quote::merge()` plugin **and** `load_customer_quote_before` observer (login-time
     guest-cart merge bypass)
   - Admin "Create New Order" seam (`AdminOrder\Create` path) — block mutation of a

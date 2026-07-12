@@ -62,4 +62,4 @@ depends_on: [001-request-type-extractor, 002-limit-config-manager]
 - Retry-After header (story 004)
 - Custom enforcement, window math, or counter storage code (core framework)
 - Rate limiting of non-module routes; changing core `sales/backpressure/*` settings
-- Audit logging of 429s (unit 001's audit observer subscribes)
+- Audit logging of 429s — NOT via unit 001's audit observer, which is structurally impossible: the 429 is thrown pre-dispatch (`RequestValidator::checkBackpressure()`), before any service runs, so no `salesproposal_*` event ever fires. Throttle auditing is owned by story 004's Retry-After plugin, the only lifecycle point that sees the rejection (corrected at the bolt-012 design gate)

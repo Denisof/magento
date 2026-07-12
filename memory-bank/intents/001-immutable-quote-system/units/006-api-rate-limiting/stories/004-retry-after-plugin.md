@@ -59,4 +59,4 @@ depends_on: [001-request-type-extractor]
 - Reading live counters from Redis for an exact reset time (documented approximation instead)
 - Emitting or altering the 429 itself (core enforcement); changing status codes or response body
 - Retry-After on non-module routes or core typeIds (e.g. `quote-order`)
-- Audit logging of rate-limit rejections (unit 001's audit observer, FR-15)
+- ~~Audit logging of rate-limit rejections (unit 001's audit observer, FR-15)~~ **Pulled INTO this story at the bolt-012 design gate**: the observer can never see a 429 (thrown pre-dispatch, no event fires), so this plugin's catch path writes the audit line itself — sampled to one line per (identity, typeId, window slot) via TTL suppression, so a flood of 429s cannot flood the audit log (FR-15 satisfied by compliance-equivalent, attack-resistant recording)

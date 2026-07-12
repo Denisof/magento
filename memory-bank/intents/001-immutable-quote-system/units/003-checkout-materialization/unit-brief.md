@@ -30,8 +30,10 @@ Api module.
 - Pre-flight: proposal `currency_code` equals current website base currency (refuse
   with clear error otherwise); all SKUs salable in requested qty (block, never
   silently reduce)
-- Post-flight: collected `quote.base_grand_total` equals proposal `grand_total`
-  (fee-inclusive) or the whole operation aborts — full rollback, no status change
+- Post-flight (ADR-012 corrected): collected `quote.base_subtotal + fee segment (base)`
+  equals proposal `grand_total` or the whole operation aborts — full rollback, no status
+  change. `base_grand_total` legitimately exceeds the proposal total by tax + shipping;
+  comparing against it would abort every activation in a taxed store
 - Idempotent re-enable: switch already-materialized cart back to active, no new quote
 - Order-placed observer: `activated → ordered`, store `order_id`, dispatch
   `salesproposal_ordered`; lock releases naturally (quote inactive)
@@ -64,7 +66,7 @@ Api module.
 |-----------|-------------|--------|---------|
 | materialize | Full activation sequence | proposalId | active locked quote |
 | pre-flight | Currency + salability checks | proposal | pass / domain exception |
-| verify | base_grand_total equality | quote, proposal | pass / rollback |
+| verify | base_subtotal + fee segment equality (ADR-012) | quote, proposal | pass / rollback |
 | order observer | Lifecycle close | order event | ordered status + order_id |
 
 ---
@@ -84,7 +86,7 @@ Api module.
 |----------|-------|------|----------|--------|
 | 001-materializer-quote-build | Quote build with converted custom prices | orders | Must | Planned |
 | 002-activation-preflight-checks | Currency snapshot + salability gates | orders | Must | Planned |
-| 003-total-verification-rollback | base_grand_total check + atomic rollback | orders | Must | Planned |
+| 003-total-verification-rollback | negotiated-total check (ADR-012) + atomic rollback | orders | Must | Planned |
 | 004-idempotent-re-enable | Re-enable switches existing cart | orders | Must | Planned |
 | 005-order-placed-observer | activated → ordered + order_id | orders | Must | Planned |
 
@@ -145,8 +147,9 @@ columns via unit 001 repository.
 
 ### Functional
 - [ ] Integration test with differing display currency: `quote_item.base_price` =
-  negotiated base price; `quote.base_grand_total` = proposal total after full
-  `collectTotals()`
+  negotiated base price; `quote.base_subtotal + fee segment (base)` = proposal total
+  after full `collectTotals()` — in a taxed store with a carrier selected, where
+  `base_grand_total` legitimately exceeds the proposal total (ADR-012)
 - [ ] Out-of-stock activation blocked + audited + event dispatched
 - [ ] Total mismatch → full rollback, no half-materialized quote, no status change
 - [ ] Double-enable creates no second quote

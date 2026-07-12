@@ -30,7 +30,7 @@ depends_on: []
 
 ## Acceptance Criteria (added — ADR-005, Stage 5 review of bolt 002)
 
-- [ ] **Given** the guard request-caches its lock lookups on the instance, **When** the class is reviewed, **Then** it implements `Magento\Framework\ObjectManager\ResetAfterRequestInterface` and clears that cache in `_resetState()` — DI singleton lifetime only means "per request" under php-fpm/CLI; a message-queue consumer or application-server worker reuses the object across requests and would otherwise carry a previous request's lock decisions into the next one (a cart that is no longer locked would still be refused, or worse, a locked one allowed)
+- [ ] **Given** repeated lock checks in one request, **When** the class is reviewed, **Then** the guard is STATELESS — it holds no cache of its own and therefore has nothing to reset. The ≤1-query budget is met entirely by `ProposalRepository`'s identity map (ADR-005), which already implements `ResetAfterRequestInterface`; adding a second cache in the guard would duplicate that state and reintroduce the exact cross-request staleness this AC exists to prevent. (Amended at the bolt-010 design gate: the original wording demanded the guard cache + reset, contradicting this story's own technical note.)
 - [ ] **Given** a unit test, **When** `_resetState()` is called, **Then** the next lookup re-queries rather than serving the previous request's answer
 
 ## Technical Notes

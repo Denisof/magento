@@ -23,9 +23,15 @@ domain and API remain fully functional without it.
 - Module skeleton: registration.php, module.xml (depends on Api + implementation
   modules), composer.json, **Hyvä Tailwind registration** (tailwind-source.css +
   `hyva_config_generate_before` observer — required or Tailwind classes won't compile)
-- "My Proposals" account section: list with status badges, detail view with locked
-  indicators; ViewModels (`ProposalList`, `ProposalView`, `IsCartLocked`); layout XML
-  + customer account navigation link
+- "My Proposals" account section: list with status badges, detail view; ViewModels
+  (`ProposalList`, `ProposalView`); layout XML + customer account navigation link.
+  **Bolt split (clarified at the bolt-013 design gate):** the read side — list, detail,
+  status/expiry badges from `effective_status` (never raw status, ADR-009), and the
+  ADR-012 presentation duty (totals labelled excl. tax & shipping, an explanatory note
+  that tax/carriage are added at checkout, and NO promotion/free-shipping promises per
+  the ADR-012 amendment) — is bolt 013. `IsCartLocked`, all locked-cart UX and the
+  enable action need guard 011 and endpoint 009 and are bolt 014; 013's "locked
+  indicators" are presentational status markers only
 - Enable controller: POST with form_key, `CsrfAwareActionInterface`, delegates to
   shared `ProposalManagement::enable`, redirects to cart/checkout
 - Locked-cart UX: disabled qty/remove controls, lock banner linking to proposal,

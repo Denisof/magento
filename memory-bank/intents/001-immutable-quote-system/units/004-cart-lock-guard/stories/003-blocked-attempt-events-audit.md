@@ -56,7 +56,7 @@ depends_on: [001-cart-lock-guard-service]
 |----------|-------------------|
 | Block triggered from a context with no resolvable client IP (e.g. CLI/cron-driven flow) | Audit line still written with all five fields; IP field explicitly marked (e.g. `null`/`cli`), never a missing key |
 | Audit log file not writable at block time | `ProposalLockedException` still propagates (block holds); the logging failure is reported operationally with the original cause chained |
-| Anonymous/guest actor hits a seam on a locked quote (e.g. pre-login flow touching a locked target) | Event and audit line still produced; actor recorded with an explicit guest/unknown type rather than a fabricated ID |
+| Anonymous/guest actor hits a seam on a locked quote (e.g. pre-login flow touching a locked target) | Event and audit line still produced; actor recorded with an explicit guest/unknown type rather than a fabricated ID. This requires a NON-THROWING actor path: `ActorResolver::resolve()` correctly refuses unresolvable identities for state transitions (ADR-010), so blocked-attempt recording uses a separate audit-only resolver that degrades to guest/unknown instead of throwing (approved at the bolt-010 design gate) |
 | Two distinct blocked operations in one request (e.g. item save then coupon set) | Two events, two audit lines — "exactly once" is per block, not per request |
 
 ## Out of Scope
