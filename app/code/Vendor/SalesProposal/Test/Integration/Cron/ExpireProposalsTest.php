@@ -194,7 +194,13 @@ class ExpireProposalsTest extends ProposalIntegrationTestCase
         self::assertSame(ProposalInterface::STATUS_EXPIRED, $this->rawStatus($third));
 
         $errors = $logger->getRecordsAtLevel('error');
-        self::assertNotSame([], $errors, 'The failure must be reported to the operational channel.');
+        self::assertCount(
+            1,
+            $errors,
+            'The failure is reported to the operational channel once per sweep — a row that cannot be '
+            . 'transitioned stays in the candidate set, and re-logging it on every re-query would '
+            . 'drown the log.'
+        );
 
         $error = $errors[0];
         self::assertStringContainsString('could not be expired', $error['message']);
@@ -234,18 +240,23 @@ class ExpireProposalsTest extends ProposalIntegrationTestCase
         $plan = $this->connection->fetchRow('EXPLAIN ' . $candidateQuery['sql'], $candidateQuery['bind']);
         self::assertIsArray($plan, 'EXPLAIN must return a plan row.');
 
+        $describePlan = sprintf(
+            "The sweep must be index-backed, not a scan. Query:\n  %s\nEXPLAIN says: "
+            . 'type=%s, possible_keys=%s, key=%s, rows=%s, extra=%s.',
+            $candidateQuery['sql'],
+            (string)($plan['type'] ?? ''),
+            (string)($plan['possible_keys'] ?? 'NULL'),
+            (string)($plan['key'] ?? 'NULL'),
+            (string)($plan['rows'] ?? ''),
+            (string)($plan['Extra'] ?? '')
+        );
+
+        self::assertSame(self::EXPECTED_INDEX, (string)($plan['key'] ?? ''), $describePlan);
         self::assertSame(
-            self::EXPECTED_INDEX,
-            (string)($plan['key'] ?? ''),
-            sprintf(
-                "The sweep must be index-backed, not a scan. Query:\n  %s\nEXPLAIN says: "
-                . 'type=%s, possible_keys=%s, key=%s, rows=%s.',
-                $candidateQuery['sql'],
-                (string)($plan['type'] ?? ''),
-                (string)($plan['possible_keys'] ?? 'NULL'),
-                (string)($plan['key'] ?? 'NULL'),
-                (string)($plan['rows'] ?? '')
-            )
+            'range',
+            (string)($plan['type'] ?? ''),
+            'The equality on status must lead and the expiry range follow it — a range scan of the '
+            . 'index, not a full walk of it. ' . $describePlan
         );
     }
 
@@ -274,14 +285,23 @@ class ExpireProposalsTest extends ProposalIntegrationTestCase
     /**
      * Put enough rows in the table for the optimizer's choice of plan to be a real choice.
      *
+     * This matters more than it looks. On a few hundred rows MySQL picks a PRIMARY-key scan for this
+     * query — not because the index is wrong, but because with `ORDER BY entity_id ... LIMIT n` and a
+     * table that small, walking the primary key in sort order costs about the same as a range scan plus
+     * a filesort, and the tie goes to avoiding the sort. Measured on this schema: at 421 rows the plan
+     * is `key=PRIMARY`; from ~1,000 rows on it is `key=SALES_PROPOSAL_STATUS_EXPIRES_AT, type=range`,
+     * and it stays that way at 50,000. So an EXPLAIN assertion on a toy table would not be testing the
+     * index — it would be testing the optimizer's indifference. Two thousand rows buys a comfortable
+     * margin over the threshold.
+     *
      * Written straight to the table rather than through the repository: these rows exist only to give
-     * the index something to be better than, they are never read back through the domain, and 400
-     * aggregate saves would cost a second of test time to prove nothing.
+     * the index something to be better than, they are never read back through the domain, and 2,000
+     * aggregate saves would cost seconds of test time to prove nothing.
      */
     private function seedTableForOptimizer(): void
     {
         $rows = [];
-        for ($i = 0; $i < 400; $i++) {
+        for ($i = 0; $i < 2000; $i++) {
             $rows[] = [
                 'name' => 'optimizer seed ' . $i,
                 'customer_id' => self::CUSTOMER_ID,

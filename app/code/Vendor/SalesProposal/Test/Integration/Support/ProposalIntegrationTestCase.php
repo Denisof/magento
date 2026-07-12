@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Vendor\SalesProposal\Test\Integration\Support;
 
+use Magento\Framework\App\Filesystem\DirectoryList;
 use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\DB\Adapter\AdapterInterface;
 use Magento\Framework\Event\Config\Data as EventConfigData;
@@ -48,12 +49,6 @@ abstract class ProposalIntegrationTestCase extends TestCase
     protected const AUDIT_LOG_PATH = BP . '/var/log/sales_proposal_audit.log';
 
     /**
-     * Where an audit failure gets reported: Handler\System routes any record carrying an 'exception'
-     * in its context to Handler\Exception, and this is that handler's file.
-     */
-    protected const EXCEPTION_LOG_PATH = BP . '/var/log/exception.log';
-
-    /**
      * Customer id of every fixture proposal; arbitrary, and deliberately not a real customer — the
      * aggregate holds customer_id as a plain column with no foreign key into core (ADR-002).
      */
@@ -86,6 +81,23 @@ abstract class ProposalIntegrationTestCase extends TestCase
     private ?bool $auditLogExisted = null;
 
     /**
+     * Permission bits of the audit log before this test ran, so the fail-soft test's chmod is undone
+     * exactly rather than approximately.
+     */
+    private ?int $auditLogMode = null;
+
+    /**
+     * Where an audit failure gets reported.
+     *
+     * Not BP-relative, unlike the audit file: the test framework rebuilds the operational logger with
+     * its handlers pointed at the integration sandbox (TestFramework\Application::initLogger()), and
+     * Handler\System routes any record carrying an 'exception' in its context to Handler\Exception. So
+     * the operational channel of a test run lives in the sandbox, and this is resolved from the
+     * application's own DirectoryList rather than guessed.
+     */
+    private ?string $exceptionLogPath = null;
+
+    /**
      * Byte length of the exception log before this test ran.
      */
     private ?int $exceptionLogOffset = null;
@@ -115,8 +127,13 @@ abstract class ProposalIntegrationTestCase extends TestCase
         $this->auditLogSnapshot = $this->auditLogExisted
             ? (string)file_get_contents(self::AUDIT_LOG_PATH)
             : null;
-        $this->exceptionLogOffset = file_exists(self::EXCEPTION_LOG_PATH)
-            ? (int)filesize(self::EXCEPTION_LOG_PATH)
+        $this->auditLogMode = $this->auditLogExisted
+            ? (fileperms(self::AUDIT_LOG_PATH) & 0777)
+            : null;
+        $this->exceptionLogPath = $this->objectManager->get(DirectoryList::class)
+            ->getPath(DirectoryList::LOG) . '/exception.log';
+        $this->exceptionLogOffset = file_exists($this->exceptionLogPath)
+            ? (int)filesize($this->exceptionLogPath)
             : 0;
     }
 
@@ -127,13 +144,17 @@ abstract class ProposalIntegrationTestCase extends TestCase
     {
         $this->closeAuditLogStream();
 
-        // Restore the audit file byte for byte. Database isolation rolls the rows back; nothing rolls
-        // a log file back, so the test has to.
+        // Restore the audit file byte for byte, and bit for bit. Database isolation rolls the rows back;
+        // nothing rolls a log file back, so the test has to — content, and the permissions the fail-soft
+        // test took away.
+        if (file_exists(self::AUDIT_LOG_PATH) && !is_writable(self::AUDIT_LOG_PATH)) {
+            chmod(self::AUDIT_LOG_PATH, 0664);
+        }
+
         if ($this->auditLogExisted === true) {
-            @chmod(self::AUDIT_LOG_PATH, 0664);
             file_put_contents(self::AUDIT_LOG_PATH, (string)$this->auditLogSnapshot);
+            chmod(self::AUDIT_LOG_PATH, (int)$this->auditLogMode);
         } elseif (file_exists(self::AUDIT_LOG_PATH)) {
-            @chmod(self::AUDIT_LOG_PATH, 0664);
             unlink(self::AUDIT_LOG_PATH);
         }
 
@@ -299,11 +320,11 @@ abstract class ProposalIntegrationTestCase extends TestCase
      */
     protected function exceptionLogAppendedByThisTest(): string
     {
-        if (!file_exists(self::EXCEPTION_LOG_PATH)) {
+        if (!file_exists((string)$this->exceptionLogPath)) {
             return '';
         }
 
-        $handle = fopen(self::EXCEPTION_LOG_PATH, 'rb');
+        $handle = fopen((string)$this->exceptionLogPath, 'rb');
         if ($handle === false) {
             return '';
         }

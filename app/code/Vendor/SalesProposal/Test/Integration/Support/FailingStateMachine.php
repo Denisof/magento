@@ -7,6 +7,7 @@ namespace Vendor\SalesProposal\Test\Integration\Support;
 use Magento\Framework\Event\ManagerInterface;
 use Magento\Framework\Exception\CouldNotSaveException;
 use Magento\Framework\Stdlib\DateTime\DateTime;
+use Vendor\SalesProposal\Model\Expiry\ExpiryChecker;
 use Vendor\SalesProposal\Model\Proposal\StateMachine;
 use Vendor\SalesProposal\Model\Proposal\TransitionContext;
 use Vendor\SalesProposalApi\Api\Data\ProposalInterface;
@@ -36,15 +37,17 @@ class FailingStateMachine extends StateMachine
      * @param ProposalRepositoryInterface $proposalRepository
      * @param ManagerInterface $eventManager
      * @param DateTime $dateTime
+     * @param ExpiryChecker $expiryChecker
      * @param int $failingProposalId
      */
     public function __construct(
         ProposalRepositoryInterface $proposalRepository,
         ManagerInterface $eventManager,
         DateTime $dateTime,
+        ExpiryChecker $expiryChecker,
         int $failingProposalId = 0
     ) {
-        parent::__construct($proposalRepository, $eventManager, $dateTime);
+        parent::__construct($proposalRepository, $eventManager, $dateTime, $expiryChecker);
 
         $this->failingProposalId = $failingProposalId;
     }
