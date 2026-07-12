@@ -109,10 +109,64 @@ in a design review, "stricter" is not a synonym for "safer".
 - The customer's final bill is larger than the proposal's total (by tax and shipping). That must be
   *shown* clearly — the proposal detail view and the checkout must not look like the price changed.
   A UI concern for unit 007, and a real one.
-- A rule offering **free shipping** still applies to a materialized quote. `no_discount` (FR-8)
-  excludes *item* discounts, which is what "must not stack on negotiated prices" means. Shipping was
-  never negotiated, and a merchant waiving carriage on a negotiated order is doing something sane.
-  Stated as a decision, not left as an omission.
+- **A materialized quote receives NO cart-rule benefit at all — free shipping included.** See the
+  amendment below; this bullet originally claimed the opposite, and the claim was false.
+
+### Amendment (2026-07-12) — free shipping does NOT survive `no_discount`, and we accept that
+
+**What this ADR originally said**, as a stated decision: *"A rule offering **free shipping** still
+applies to a materialized quote. `no_discount` (FR-8) excludes *item* discounts... Shipping was never
+negotiated, and a merchant waiving carriage on a negotiated order is doing something sane."*
+
+**It is false.** `no_discount` does not mean "no item discount". It is Magento's single flag for
+**"this line receives no cart-rule benefit"**, and free shipping is one of those benefits. Free
+shipping is not implemented in `Magento_SalesRule` at all — it lives in `Magento_OfflineShipping`, and
+`OfflineShipping/Model/Quote/Address/FreeShipping.php:45` opens its loop with:
+
+```php
+foreach ($items as $item) {
+    if ($item->getNoDiscount()) {
+        $addressFreeShipping = false;
+        $item->setFreeShipping(false);
+        continue;                    // processFreeShipping() is never reached
+    }
+```
+
+Every item of a materialized quote carries the flag, so every item is skipped, and the shipping
+address comes out with `free_shipping = 0`.
+
+**Measured**, three carts, same store, same active site-wide free-shipping rule, same product, same
+negotiated prices — the only variable is the flag:
+
+| cart | `no_discount` | `base_shipping_amount` | `free_shipping` |
+|---|---|---|---|
+| ordinary | not set | **0.00** | 1 |
+| ordinary, flagged **by hand** (this module not involved at all) | set | **10.00** | 0 |
+| materialized (the plugin sets it) | set | **10.00** | 0 |
+
+The second row is the one that settles the cause: with no proposal, no plugin and no module in the
+picture, the flag alone refuses the free shipping. It is core's meaning of the flag, not our wiring
+and not a broken fixture.
+
+**The decision: we keep core's semantics.** A materialized proposal is the *complete commercial
+agreement* — the sales rep's negotiated prices ARE the deal — and no automatic cart rule adds benefits
+on top of it, free shipping included. The alternative is to lower the flag between the discount
+collector (300) and the shipping collector (350) so that carriage slips through: that fights the
+framework to hand back a benefit nobody negotiated, and it breaks the day core reorders the pipeline
+or another module reads the flag.
+
+**The cost, stated rather than hidden:** a customer holding a negotiated quote does **not** receive a
+site-wide free-shipping promotion that an ordinary customer would receive. That is a visible product
+consequence and a deliberate trade-off, not an oversight. If the business wants promotions to reach
+negotiated carts, that is a feature with its own design — it is not a bug fix.
+
+**How it was caught:** an integration test written straight from this document's own verification list
+(item 6, "Free shipping still applies to a materialized quote"). The verification list asserted the
+opposite of reality; the test believed the document, ran the real totals pipeline, and the document
+lost. Both halves are now pinned by
+`Test\Integration\Plugin\SalesRule\ExcludeMaterializedQuotesTest` — the materialized quote pays for
+carriage, an ordinary cart does not — so the day someone "fixes" this by lowering the flag, the suite
+says so.
 
 ### The assumption this made explicit
 

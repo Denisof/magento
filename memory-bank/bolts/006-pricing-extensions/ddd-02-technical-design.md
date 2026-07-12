@@ -31,6 +31,10 @@ public function collect(Quote $quote, ShippingAssignmentInterface $assignment, T
 {
     parent::collect($quote, $assignment, $total);        // resets amount/base to 0
 
+    if ($assignment->getItems() === []) {
+        return $this;                                    // the BILLING address — see below
+    }
+
     $proposal = $this->proposalRepository->getByQuoteId((int)$quote->getId());
     if ($proposal === null || $proposal->getFees() === []) {
         return $this;                                    // every ordinary cart lands here
@@ -42,6 +46,18 @@ public function collect(Quote $quote, ShippingAssignmentInterface $assignment, T
 **Every ordinary cart in the shop runs this method.** It must cost nothing: one request-cached
 lookup whose *negative* answer is cached (ADR-005), and an early return. A pricing extension that
 taxes the whole shop to serve a handful of carts is a bug, not a feature.
+
+**One assignment carries the goods, and the fee belongs to it — or the customer pays it twice.**
+`TotalsCollector::collect()` runs every collector over **every address of the quote** and then **sums
+each address's grand total into the quote's**. A physical quote has two addresses, and the billing one
+holds no items: its assignment is empty. A collector that writes the fee there as well charges it
+twice — €25 of fees arrive at the order as €50 — and **`base_subtotal` does not move**, so the FR-6
+verification passes and the overcharge ships. Every core collector that handles money guards this the
+same way, on the assignment's *items* and never on the address type: `Subtotal`, `Tax`, `Shipping` and
+SalesRule's `Discount` all bail out on an empty assignment. It is the items and not the address type
+because a **virtual** quote has no shipping address at all and hangs its items off the billing one — an
+address-type check would then charge the fee to nobody. (Caught by the bolt-006 integration tests:
+`base_grand_total` came out at 238.50 where subtotal + fee + tax + shipping is 213.50.)
 
 **Idempotence — a money bug, but not the one we first named.** A quote is collected many times per
 checkout (shipping estimate, payment step, place order). What matters is what survives a pass.
@@ -131,11 +147,22 @@ public function beforeCollect(Discount $subject, Quote $quote, ShippingAssignmen
 Core then does all the resetting and aggregation itself; we re-implement nothing. Same cached
 lookup, same zero cost for ordinary carts.
 
-**Scope, stated precisely (ADR-012).** FR-8 says rules must not stack **on negotiated prices**.
-`no_discount` excludes *item* discounts — exactly that. A **free-shipping** rule still applies:
-shipping was never negotiated, sits outside the proposal's total by definition, and a merchant
-waiving carriage on a negotiated order is doing something sane. Coupons are refused by the cart lock
-guard (unit 004), not here. This is a decision, not an omission.
+**Scope, stated precisely — and it is WIDER than FR-8 asked for (ADR-012, amended).** `no_discount`
+does *not* mean "no item discount". It is Magento's single flag for **"this line receives no cart-rule
+benefit"**, and **free shipping is one of those benefits**: free shipping lives in
+`Magento_OfflineShipping`, not in `Magento_SalesRule`, and
+`OfflineShipping/Model/Quote/Address/FreeShipping.php:45` skips every `no_discount` item before
+`processFreeShipping()` is ever reached. So a **free-shipping rule does NOT apply to a materialized
+quote**.
+
+That is the **decision** (ADR-012's amendment): we keep core's semantics. A materialized proposal is
+the complete commercial agreement, and no automatic rule adds to it. Carving free shipping back out
+would mean lowering the flag between the discount collector (300) and the shipping collector (350) —
+fragile, and it breaks the day core reorders the pipeline. **The cost, stated:** a customer with a
+negotiated quote does not receive a site-wide free-shipping promotion that an ordinary customer
+receives.
+
+Coupons are refused by the cart lock guard (unit 004), not here.
 
 ### The fee on the order — and why no core table changes (ADR-012)
 
@@ -174,10 +201,18 @@ Vendor/SalesProposal/
    `tax` total, and thence into `base_grand_total`. A fee with class 0 is taxed at nothing.
 4. **The negotiated invariant (ADR-012)**: in a store **with tax configured and a carrier selected**,
    `base_subtotal + fee segment == proposal.grand_total`, while `base_grand_total` legitimately
-   exceeds it by tax + shipping.
+   exceeds it by tax + shipping. And `base_grand_total` is **subtotal + fee + tax + shipping exactly** —
+   the fee is charged **once**. (The collector must bail out on a shipping assignment with no items, or
+   it also writes the fee to the BILLING address, whose grand total `TotalsCollector::collect()` sums
+   into the quote's: the fee is then charged twice, and `base_subtotal` does not move, so the check in
+   the line above still passes and the overcharge ships.)
 5. **SalesRule**: with an active site-wide 10% cart rule, a materialized quote shows **zero item
    discount** and its negotiated total is intact; **a regular cart still gets its 10%**.
-6. **Free shipping still applies** to a materialized quote (the documented scope of FR-8).
+6. **Free shipping does NOT apply** to a materialized quote — and a regular cart **does** get it
+   (ADR-012, amended). `no_discount` is core's flag for *no cart-rule benefit at all*, not for *no item
+   discount*: `OfflineShipping/Model/Quote/Address/FreeShipping.php:45` skips every flagged item before
+   `processFreeShipping()` is reached. Both halves are asserted, so lowering the flag fails the suite
+   rather than the customer. **Original verification item 6 said the opposite and was wrong.**
 7. Order: the fee reaches `sales_order.base_grand_total` and renders as a labelled line, with **no
    schema change**.
 8. `setup:upgrade`, `di:compile`, PHPCS green; the existing 405 tests stay green.
