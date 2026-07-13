@@ -13,5 +13,25 @@
                    name="salesproposal.header.lock.badge"
                    template="Vendor_SalesProposalHyva::header/lock-badge.phtml"/>
         </referenceContainer>
+
+        <!--
+            Lock-aware override of the minicart drawer. The copied template hides the per-item Edit /
+            Remove controls and shows a banner when the salesproposal-lock section reports the cart is
+            locked; a regular cart renders byte-identically. Hiding is UX courtesy only — CartLockGuard
+            remains the sole server-side enforcement (the drawer's Edit link already hits the guarded
+            checkout/cart/configure path).
+
+            MUST use the <action method="setTemplate"> form, not the `template="..."` shorthand
+            attribute on <referenceBlock> — verified live (template-marker test) that the shorthand
+            silently does not apply to this specific block (declared with `ifconfig` in
+            Magento_Theme's default.xml) in this Magento/Hyvä version, even though the shorthand is
+            valid syntax and works for plain blocks elsewhere in this same file. Do not "simplify" this
+            back without re-verifying in a browser.
+        -->
+        <referenceBlock name="cart-drawer">
+            <action method="setTemplate">
+                <argument name="template" xsi:type="string">Vendor_SalesProposalHyva::html/cart/cart-drawer.phtml</argument>
+            </action>
+        </referenceBlock>
     </body>
 </page>

@@ -1,0 +1,87 @@
+---
+unit: 007-proposal-frontend-hyva
+intent: 001-immutable-quote-system
+created: 2026-07-13T15:10:00Z
+last_updated: 2026-07-13T17:15:00Z
+---
+
+# Construction Log: proposal-frontend-hyva
+
+## Original Plan
+
+**From Inception**: 2 bolts planned
+**Planned Date**: 2026-07-11
+
+| Bolt ID | Stories | Type |
+|---------|---------|------|
+| 013-proposal-frontend-hyva | 001-hyva-module-skeleton, 002-my-proposals-account-section | simple-construction-bolt |
+| 014-proposal-frontend-hyva | 003-enable-controller, 004-locked-cart-ux | simple-construction-bolt |
+
+## Replanning History
+
+| Date | Action | Change | Reason | Approved |
+|------|--------|--------|--------|----------|
+| 2026-07-13 | append | Added bolt 016-proposal-frontend-hyva (story 005-locked-cart-ux-defects) | Manual post-release verification found 3 gaps against already-approved story 004-locked-cart-ux ACs: Hyvä cart-page control disabling is a no-op (Luma DOM ids), `/checkout` page has zero lock coverage, and `ProposalView::canEnable()` hides re-enable once a proposal is `activated` despite the backend already supporting switch-back | Yes (user) |
+| 2026-07-13 | append | Added bolt 017-proposal-frontend-hyva (story 006-cart-lock-status-and-configure-guard) | Live verification of bolt 016 against a real materialized proposal found the underlying `CartLockStatus` resolved the wrong quote depending on customer-data section request order, poisoning every consumer (drawer, badge, both banners); fixing it surfaced 3 more real defects (Edit-link anchor immune to fieldset-disable, reconfigure page unguarded server-side, Hyvä Tailwind CSS never rebuilt for this module) — all found and fixed in the same live debugging session, not new scope | Yes (user) |
+
+## Current Bolt Structure
+
+| Bolt ID | Stories | Status | Changed |
+|---------|---------|--------|---------|
+| 013-proposal-frontend-hyva | 001, 002 | ✅ completed | - |
+| 014-proposal-frontend-hyva | 003, 004 | ✅ completed | - |
+| 016-proposal-frontend-hyva | 005 | ✅ completed | Appended (replan) |
+| 017-proposal-frontend-hyva | 006 | ✅ completed | Appended (replan) |
+
+## Execution History
+
+| Date | Bolt | Event | Details |
+|------|------|-------|---------|
+| 2026-07-13T15:10:00Z | 016-proposal-frontend-hyva | started | Stage 1: plan |
+| 2026-07-13T15:30:00Z | 016-proposal-frontend-hyva | stage-complete | plan → implement |
+| 2026-07-13T16:00:00Z | 016-proposal-frontend-hyva | stage-complete | implement → test |
+| 2026-07-13T16:30:00Z | 016-proposal-frontend-hyva | completed | All 3 stages done |
+| 2026-07-13T16:00:00Z | 017-proposal-frontend-hyva | started | Live debugging session (no formal Stage 1 artifact) |
+| 2026-07-13T17:15:00Z | 017-proposal-frontend-hyva | completed | All 3 stages done |
+
+## Execution Summary
+
+| Metric | Value |
+|--------|-------|
+| Original bolts planned | 2 |
+| Current bolt count | 4 |
+| Bolts completed | 4 |
+| Bolts in progress | 0 |
+| Bolts remaining | 0 |
+| Replanning events | 2 |
+
+## Notes
+
+Bolt 016 is a defect-fix bolt against already-shipped, already-"complete" work — not new scope. See
+`memory-bank/intents/001-immutable-quote-system/inception-log.md` Scope Changes for the inception-side
+record of the same event.
+
+Bolt 016 completed 2026-07-13. Unit tests (18/18) and phpcs pass; a live DDEV smoke test confirmed no
+regression to normal (non-proposal) carts/minicart. Two items were flagged open for follow-up at the
+time — both resolved by bolt 017 below:
+- The locked-state UI needed verification against a real materialized proposal, not just unit tests —
+  done in bolt 017, using a throwaway test customer + proposal created via the sales-plane REST API.
+- `/checkout`'s stuck-loading issue is confirmed pre-existing/environmental (unrelated to this module),
+  still unresolved as an environment issue, but no longer blocking verification of the OTHER three
+  surfaces (drawer, cart page, direct configure-URL guard), all of which were fully verified live in
+  bolt 017.
+
+Bolt 017 completed 2026-07-13, opened directly from the user's real-world report ("hyva minicart is
+still editable") after bolt 016 shipped. Root cause: `CartLockStatus` read `getQuoteId()` instead of
+`getQuote()->getId()`, so its answer depended on which customer-data section resolved first in a
+batched request — poisoning every one of bolt 014/016's presentation surfaces at once. Fixing it and
+then verifying live surfaced three more real defects, all fixed and verified against a real
+materialized proposal: the cart-page Edit `<a>` link was never actually disabled (fieldset-disable
+doesn't reach anchors — new direct neutralization added), the reconfigure page itself was never
+server-side guarded (new `GuardCartConfigure` plugin, unit 004), and this environment's Hyvä Tailwind
+CSS had never been rebuilt after this module's templates were added (`.w-5`/`.h-5` were missing from
+the compiled output, causing the lock icon to render at an unconstrained native size — fixed by
+installing the container's missing `@parcel/watcher` binary and running the theme's `npm run build`).
+Also found and fixed: `<referenceBlock template="...">` silently doesn't apply to the vendor
+`cart-drawer` block in this Magento/Hyvä version (confirmed via a literal marker-string test); the
+`<action method="setTemplate">` form works and is now used, with a comment warning against reverting it.

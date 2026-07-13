@@ -186,6 +186,20 @@
     </type>
 
     <!--
+        View-side residual sub-seam (found live, bolt-016 follow-up): Cart\Configure::execute()
+        renders the reconfigure-item page. Its submit side (UpdateItemOptions -> Cart::updateItem) was
+        already refused by GuardStorefrontCart above, but the view itself was never guarded, so a
+        locked cart's "Edit" link — an <a>, immune to the lock banner's fieldset-disable trick — still
+        opened a form whose submission core would then refuse. Refused here instead: redirect to the
+        cart with the guard's message before the page ever renders.
+    -->
+    <type name="Magento\Checkout\Controller\Cart\Configure">
+        <plugin name="salesProposalGuardCartConfigure"
+                type="Vendor\SalesProposal\Plugin\Checkout\GuardCartConfigure"
+                sortOrder="10"/>
+    </type>
+
+    <!--
         Merge plane (bolt 011): no quote merges INTO a locked cart, whoever calls. The login flow is
         handled BEFORE core reaches merge() by Observer\SkipMergeIntoLockedQuote (frontend events.xml)
         so the login itself never fails; this plugin is the loud backstop for programmatic merges —

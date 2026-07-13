@@ -1,0 +1,37 @@
+<?php
+
+declare(strict_types=1);
+
+use Magento\Framework\Escaper;
+use Magento\Framework\View\Element\Template;
+use Vendor\SalesProposalHyva\ViewModel\IsCartLocked;
+
+/** @var Template $block */
+/** @var Escaper $escaper */
+
+/** @var IsCartLocked $viewModel */
+$viewModel = $block->getData('view_model');
+
+// A regular cart renders no lock UI at all.
+if (!$viewModel->isLocked()) {
+    return;
+}
+
+// data-mage-init boots the disabler only when locked; it waits for KnockoutJS to render #discount-form
+// and disables its controls. Courtesy only — CartLockGuard is the sole server-side enforcement.
+?>
+<div class="message info salesproposal-checkout-lock"
+     data-mage-init='{"Vendor_SalesProposalHyva/js/checkout-lock": {}}'>
+    <span>
+        <?= $escaper->escapeHtml(
+            __(
+                'The contents of this cart are fixed by sales proposal "%1" and cannot be changed. '
+                . 'Place the order as it stands, or ask your sales representative for a revised proposal.',
+                $viewModel->getProposalName()
+            )
+        ) ?>
+        <a href="<?= $escaper->escapeUrl($viewModel->getProposalUrl()) ?>">
+            <?= $escaper->escapeHtml(__('View proposal')) ?>
+        </a>
+    </span>
+</div>

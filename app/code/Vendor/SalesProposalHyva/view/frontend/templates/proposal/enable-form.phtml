@@ -21,12 +21,10 @@ $proposal = $viewModel->getProposal();
 ?>
 <div class="card p-4 mb-6">
     <h2 class="text-lg font-semibold mb-2">
-        <?= $escaper->escapeHtml(__('Accept and enable this proposal')) ?>
+        <?= $escaper->escapeHtml($viewModel->getEnableHeading()) ?>
     </h2>
     <p class="text-sm text-gray-600 mb-4">
-        <?= $escaper->escapeHtml(
-            __('Enabling this proposal makes it your active cart with the negotiated prices above.')
-        ) ?>
+        <?= $escaper->escapeHtml($viewModel->getEnableDescription()) ?>
     </p>
 
     <form method="post"
@@ -51,7 +49,7 @@ $proposal = $viewModel->getProposal();
         </label>
 
         <button type="submit" class="btn btn-primary">
-            <?= $escaper->escapeHtml(__('Enable Proposal')) ?>
+            <?= $escaper->escapeHtml($viewModel->getEnableSubmitLabel()) ?>
         </button>
     </form>
 </div>

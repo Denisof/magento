@@ -19,10 +19,15 @@ if (!$viewModel->isLocked()) {
 ?>
 <!--
     Disabling the controls below is UX courtesy only: the server-side CartLockGuard is the sole
-    enforcement point and refuses any bypassing mutation with its own actionable message. The
-    fieldset switch disables every qty input and remove button inside the cart table in one stroke;
-    the update/clear and coupon controls are disabled individually. The Proceed to Checkout button
-    is deliberately untouched (FR-7): the lock must never obstruct completing the order.
+    enforcement point and refuses any bypassing mutation with its own actionable message
+    (GuardCartConfigure now also refuses the reconfigure PAGE itself, not just its submit, per the
+    same guard). The fieldset switch disables every qty input and remove button inside the cart table
+    in one stroke; the update/clear and coupon controls are disabled individually. The item "Edit"
+    links are handled separately: they render as <a> (Hyvä's item/renderer/actions/edit.phtml), and a
+    disabled fieldset never reaches anchors — only native form controls respond to it — so each is
+    neutralized directly (href removed, marked aria-disabled, dimmed) rather than relying on the
+    fieldset. The Proceed to Checkout button is deliberately untouched (FR-7): the lock must never
+    obstruct completing the order.
 -->
 <div class="message info mb-4 flex flex-wrap items-start gap-2"
      x-data
@@ -35,6 +40,13 @@ if (!$viewModel->isLocked()) {
              ).forEach((control) => {
                  control.disabled = true;
                  control.classList.add('opacity-50');
+             });
+             document.querySelectorAll(
+                 '#shopping-cart-table a[href*=&quot;checkout/cart/configure&quot;]'
+             ).forEach((link) => {
+                 link.removeAttribute('href');
+                 link.setAttribute('aria-disabled', 'true');
+                 link.classList.add('opacity-50', 'pointer-events-none');
              });">
     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5"
          stroke="currentColor" class="w-5 h-5 shrink-0 mt-0.5" aria-hidden="true">
