@@ -1,0 +1,89 @@
+<?xml version="1.0"?>
+<!--
+  ============================================================================================
+  WIRING FRAGMENT — bolt 012 api-rate-limiting. NOT a loadable file on its own.
+  ============================================================================================
+
+  Ownership: bolt 012 owns no di.xml this wave. etc/di.xml is bolt 007's; etc/webapi_rest/di.xml
+  already exists (it carries the RenderProposalErrors plugin) and is shared. So every registration
+  bolt 012 needs is written here for the coordinator to merge into the two target files below.
+
+  There are TWO targets. Keep each block in the file named in its header — the split is load-bearing:
+    - the extractor and the edge plugin MUST be in the webapi_rest area (the composites and the
+      RequestValidator only run for REST);
+    - the limit-config composite and the auditor's audit-channel argument are global.
+
+  Both composites are required together. A typeId registered in the extractor without a matching
+  <configs> entry makes CompositeLimitConfigManager::readLimit() throw, which the enforcer swallows as
+  fail-open — the route then goes silently UNLIMITED. All five typeIds appear in both blocks.
+-->
+
+<!-- ==========================================================================================
+     TARGET 1 of 2:  app/code/Vendor/SalesProposal/etc/di.xml   (GLOBAL area)
+     Merge the three <type> blocks below into the existing <config> root.
+     ========================================================================================== -->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:ObjectManager/etc/config.xsd">
+
+    <!--
+        Per-typeId limit config. Five buckets, one manager: the manager varies the number by identity
+        tier, and the bucket is keyed by identity in core's Redis logger, so one manager is correct for
+        all five. Mirrors module-quote/etc/di.xml:147-155.
+    -->
+    <type name="Magento\Framework\App\Backpressure\SlidingWindow\CompositeLimitConfigManager">
+        <arguments>
+            <argument name="configs" xsi:type="array">
+                <item name="proposal-create" xsi:type="object">Vendor\SalesProposal\Model\Backpressure\ProposalLimitConfigManager</item>
+                <item name="proposal-open" xsi:type="object">Vendor\SalesProposal\Model\Backpressure\ProposalLimitConfigManager</item>
+                <item name="proposal-items" xsi:type="object">Vendor\SalesProposal\Model\Backpressure\ProposalLimitConfigManager</item>
+                <item name="proposal-revoke" xsi:type="object">Vendor\SalesProposal\Model\Backpressure\ProposalLimitConfigManager</item>
+                <item name="proposal-read" xsi:type="object">Vendor\SalesProposal\Model\Backpressure\ProposalLimitConfigManager</item>
+            </argument>
+        </arguments>
+    </type>
+
+    <!--
+        The throttle auditor writes to the module's existing audit channel (the salesProposalAudit
+        virtualType already declared in etc/di.xml), and reports a swallowed audit failure to the
+        default operational logger. Same two-logger split as AuditTrailObserver (ADR-007).
+        $auditLogger -> the audit virtualType; $logger -> the default LoggerInterface preference.
+    -->
+    <type name="Vendor\SalesProposal\Model\Backpressure\ThrottleAuditor">
+        <arguments>
+            <argument name="auditLogger" xsi:type="object">Vendor\SalesProposal\Logger\AuditLogger</argument>
+        </arguments>
+    </type>
+</config>
+
+<!-- ==========================================================================================
+     TARGET 2 of 2:  app/code/Vendor/SalesProposal/etc/webapi_rest/di.xml   (webapi_rest area)
+     Merge the two <type> blocks below into the existing <config> root (beside the existing
+     RenderProposalErrors plugin on ErrorProcessor).
+     ========================================================================================== -->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:ObjectManager/etc/config.xsd">
+
+    <!--
+        Register the module's route->typeId extractor into core's webapi composite. Returns null for
+        every non-module route, so no foreign endpoint is ever counted. Mirrors
+        module-quote/etc/di.xml:156-162.
+    -->
+    <type name="Magento\Framework\Webapi\Backpressure\CompositeRequestTypeExtractor">
+        <arguments>
+            <argument name="extractors" xsi:type="array">
+                <item name="sales_proposal" xsi:type="object">Vendor\SalesProposal\Model\Backpressure\WebapiRequestTypeExtractor</item>
+            </argument>
+        </arguments>
+    </type>
+
+    <!--
+        The Retry-After + throttle-audit plugin. Around RequestValidator::validate() (the public seam
+        wrapping the non-interceptable private checkBackpressure); webapi_rest area only, because the
+        429 is only ever thrown there. Rethrows the exception unchanged.
+    -->
+    <type name="Magento\Webapi\Controller\Rest\RequestValidator">
+        <plugin name="vendor_salesproposal_add_retry_after_header"
+                type="Vendor\SalesProposal\Plugin\Webapi\AddRetryAfterHeader"
+                sortOrder="10"/>
+    </type>
+</config>
