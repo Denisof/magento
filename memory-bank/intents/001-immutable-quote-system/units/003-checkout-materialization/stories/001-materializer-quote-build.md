@@ -3,11 +3,11 @@ id: 001-materializer-quote-build
 unit: 003-checkout-materialization
 intent: 001-immutable-quote-system
 story_type: orders
-status: ready
+status: complete
 priority: must
 created: 2026-07-11T20:40:00Z
 assigned_bolt: 007-checkout-materialization
-implemented: false
+implemented: true
 depends_on: []
 ---
 

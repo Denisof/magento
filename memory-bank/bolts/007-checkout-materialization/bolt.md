@@ -3,16 +3,31 @@ id: 007-checkout-materialization
 unit: 003-checkout-materialization
 intent: 001-immutable-quote-system
 type: ddd-construction-bolt
-status: in-progress
+status: complete
 stories:
   - 001-materializer-quote-build
   - 002-activation-preflight-checks
   - 003-total-verification-rollback
 created: 2026-07-11T20:45:00Z
 started: 2026-07-12T23:00:00Z
-completed: null
-current_stage: domain-model
-stages_completed: []
+completed: 2026-07-13T07:50:00Z
+current_stage: null
+stages_completed:
+  - name: domain-model
+    completed: '2026-07-12T23:40:00Z'
+    artifact: ddd-01-domain-model.md
+  - name: technical-design
+    completed: '2026-07-12T23:55:00Z'
+    artifact: ddd-02-technical-design.md
+  - name: adr-analysis
+    completed: '2026-07-13T00:10:00Z'
+    artifact: ADR-007 amendment (bounded dispatch-before-outer-commit) recorded at the design gate; no new ADR needed
+  - name: implement
+    completed: '2026-07-13T01:30:00Z'
+    artifact: Model/Materializer/{ProposalMaterializer,ActivationPreflight,QuoteBuilder,TotalVerifier} + di.xml preference + ErrorCode additions
+  - name: test
+    completed: '2026-07-13T07:50:00Z'
+    artifact: ddd-03-test-report.md (424 unit / 133 integration green; verification list fully mapped)
 
 requires_bolts:
   - 003-proposal-domain
@@ -75,11 +90,11 @@ whole operation back with no status change.
 
 ## Stages
 
-- [ ] **1. Domain Model**: Pending → ddd-01-domain-model.md
-- [ ] **2. Technical Design**: Pending → ddd-02-technical-design.md
-- [ ] **3. ADR Analysis** (optional): Pending
-- [ ] **4. Implement**: Pending → Service/ProposalMaterializer + pre-flight validators
-- [ ] **5. Test**: Pending → ddd-03-test-report.md
+- [x] **1. Domain Model**: Complete → ddd-01-domain-model.md
+- [x] **2. Technical Design**: Complete → ddd-02-technical-design.md
+- [x] **3. ADR Analysis** (optional): Complete → ADR-007 amendment recorded at the design gate
+- [x] **4. Implement**: Complete → Model/Materializer/* (coordinator + three collaborators)
+- [x] **5. Test**: Complete → ddd-03-test-report.md
 
 ## Dependencies
 
@@ -92,10 +107,10 @@ whole operation back with no status change.
 
 ## Success Criteria
 
-- [ ] Integration test with differing display currency: `quote_item.base_price` =
+- [x] Integration test with differing display currency: `quote_item.base_price` =
   negotiated base price; `base_grand_total` = proposal total after collectTotals()
-- [ ] Out-of-stock SKU blocks activation (audited + event, never silent qty change)
-- [ ] Mismatch → full rollback, no half-materialized quote
+- [x] Out-of-stock SKU blocks activation (audited + event, never silent qty change)
+- [x] Mismatch → full rollback, no half-materialized quote
 
 ## Notes
 
