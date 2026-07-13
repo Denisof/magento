@@ -1,9 +1,9 @@
 # Global Story Index
 
 ## Overview
-- **Total stories**: 46
+- **Total stories**: 47
 - **Generated**: 0
-- **Completed**: 45 (2 of them with test debt — bolts 020/021 shipped without their test stages by user decision)
+- **Completed**: 46 (3 of them with test debt — bolts 020/021/022 shipped without their test stages by user decision)
 - **Deferred**: 1 (012-status-rename-migration)
 - **Last updated**: 2026-07-13T15:03:02Z (revision 2 stories appended)
 
@@ -70,7 +70,7 @@
 - [x] **003-backpressure-config-wiring** (configuration): system.xml + di.xml composites - Must - ✅ COMPLETE → bolt 012-api-rate-limiting
 - [x] **004-retry-after-plugin** (module): Retry-After header on 429 - Must - ✅ COMPLETE → bolt 012-api-rate-limiting
 
-#### Unit 007-proposal-frontend-hyva (frontend-hyva) — 7 stories
+#### Unit 007-proposal-frontend-hyva (frontend-hyva) — 8 stories
 
 - [x] **001-hyva-module-skeleton** (frontend-hyva): Skeleton + Tailwind registration - Should - ✅ COMPLETE → bolt 013-proposal-frontend-hyva
 - [x] **002-my-proposals-account-section** (frontend-hyva): List + detail + ViewModels - Should - ✅ COMPLETE → bolt 013-proposal-frontend-hyva
@@ -79,6 +79,7 @@
 - [x] **005-locked-cart-ux-defects** (frontend-hyva): Fix Hyvä control disabling, checkout-page coverage, activated re-enable - Must - ✅ COMPLETE → bolt 016-proposal-frontend-hyva *(replan: defects found in bolt 014's shipped UX)*
 - [x] **006-cart-lock-status-and-configure-guard** (frontend-hyva): Fix CartLockStatus quote resolution, neutralize Edit anchor, add GuardCartConfigure, rebuild Tailwind CSS - Must - ✅ COMPLETE → bolt 017-proposal-frontend-hyva *(replan: defects found live-verifying bolt 016)*
 - [x] **007-status-labels-and-switch-ux** (frontend-hyva): "In your cart"/"Accepted" badges, switch form w/o T&C re-prompt, "Resume normal shopping" - Must - ✅ COMPLETE → bolt 021-proposal-frontend-hyva *(revision 2; ⚠️ live verification + controller tests skipped by user — debt in bolt 021 test-report)*
+- [x] **008-live-verification-fixes** (frontend-hyva): stale lock after order place, cart fee row, order/invoice/creditmemo fee row - Must - ✅ COMPLETE → bolt 022-proposal-frontend-hyva *(replan: user live-testing findings, recorded retroactively; ⚠️ test debt logged)*
 
 ---
 
@@ -86,12 +87,12 @@
 
 - **Planned**: 0
 - **Deferred**: 1 (012-status-rename-migration — no data migration wanted now)
-- **Test debt**: 2 (stories 007/api and 007/frontend-hyva — shipped without test stages, user decision 2026-07-13; see bolt 020/021 test-reports)
+- **Test debt**: 3 (stories 007/api, 007/frontend-hyva, 008/frontend-hyva — shipped without test stages, user decision 2026-07-13; see bolt 020/021/022 records)
 - **Generated**: 0
 - **In Progress**: 0
-- **Completed**: 45
+- **Completed**: 46
 
 ## Stories by Priority
 
-- **Must**: 42
+- **Must**: 43
 - **Should**: 4 (frontend-hyva originals, FR-16 — 80/20 split)

@@ -101,9 +101,9 @@ badge via customer-section data).
 
 **Assigned FRs**: FR-16 (+ FR-17 storefront surface)
 **Dependencies**: 002, 003, 004
-**Estimated Complexity**: M — 7 stories, 5 bolts (bolt 016 appended by replan — locked-cart UX coverage
+**Estimated Complexity**: M — 8 stories, 6 bolts (bolt 016 appended by replan — locked-cart UX coverage
 gaps; bolt 017 appended by replan — CartLockStatus quote-resolution bug + configure-page guard found
-live-verifying bolt 016; bolt 021 appended by revision 2 — status labels, switch UX, disable button)
+live-verifying bolt 016; bolt 021 appended by revision 2 — status labels, switch UX, disable button; bolt 022 appended by replan — user live-testing findings: order-place section invalidation + fee rows on cart/order/invoice/creditmemo)
 
 ## Requirement-to-Unit Mapping
 
