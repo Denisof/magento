@@ -112,3 +112,13 @@ Also found and fixed: `<referenceBlock template="...">` silently doesn't apply t
   registered as a checkout.cart.totals child in checkout_cart_index.xml, display position pinned
   via sales/totals_sort/salesproposal_fee = 25 (after subtotal, before shipping/tax) in
   SalesProposal etc/config.xml. CSS rebuilt, cache flushed.
+- **2026-07-13T22:50:00Z**: LIVE-TESTING DEFECT #3 (user, paying down skipped verification):
+  the fee never rendered on ORDER, INVOICE or CREDIT MEMO totals — the money rides inside
+  base_grand_total with no column (ADR-012/013) and sales.xml deliberately declares no
+  order_invoice/creditmemo collectors, but the promised "fee LINE rendered from the proposal via
+  the order linkage" was never actually built (gap spans units 005/003 display duty). Fixed with
+  the core Weee/FPT display pattern: SalesProposal Block\Sales\Order\FeeTotal (initTotals child,
+  getByOrderId linkage, order-rate conversion, full fee on invoice/creditmemo — partial-invoice
+  proration documented as a non-goal) wired via 10 layout files (frontend + adminhtml: order view,
+  invoice new/view/updateqty, creditmemo new/view/updateqty). DEBT: no unit test for the block;
+  email order/invoice totals and guest print pages not wired (add with the test-debt paydown).
