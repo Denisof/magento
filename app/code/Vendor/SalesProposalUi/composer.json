@@ -1,0 +1,25 @@
+{
+    "name": "vendor/module-sales-proposal-ui",
+    "description": "Hyvä storefront read side for the Sales Proposal aggregate: the customer My Proposals list and detail view.",
+    "type": "magento2-module",
+    "version": "1.0.0",
+    "license": "proprietary",
+    "require": {
+        "php": "^8.1",
+        "magento/framework": "*",
+        "magento/module-customer": "*",
+        "vendor/module-sales-proposal-api": "*",
+        "vendor/module-sales-proposal": "*"
+    },
+    "suggest": {
+        "hyva-themes/magento2-theme-module": "Enables the Tailwind registration and CSP-safe rendering this module's storefront pages target; the module installs and stays inert without it."
+    },
+    "autoload": {
+        "psr-4": {
+            "Vendor\\SalesProposalUi\\": ""
+        },
+        "files": [
+            "registration.php"
+        ]
+    }
+}

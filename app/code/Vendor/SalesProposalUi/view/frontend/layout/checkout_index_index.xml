@@ -1,0 +1,24 @@
+<?xml version="1.0"?>
+<!--
+    /checkout runs on the Luma/KnockoutJS fallback (hyva-themes/magento2-luma-checkout), not Hyvä.
+    The lock banner is therefore a plain server-rendered block placed in the static `content`
+    container ahead of the KnockoutJS app (checkout.root), outside its data-bind region. IsCartLocked
+    reads the same session quote server-side, so no customer-section round-trip is needed here; the
+    banner's data-mage-init boots a small module that disables the async-rendered discount form.
+-->
+<page xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/page_configuration.xsd">
+    <body>
+        <referenceContainer name="content">
+            <block class="Magento\Framework\View\Element\Template"
+                   name="salesproposal.checkout.lock.banner"
+                   template="Vendor_SalesProposalUi::checkout/lock-banner.phtml"
+                   before="checkout.root"
+                   cacheable="false">
+                <arguments>
+                    <argument name="view_model" xsi:type="object">Vendor\SalesProposalUi\ViewModel\IsCartLocked</argument>
+                </arguments>
+            </block>
+        </referenceContainer>
+    </body>
+</page>

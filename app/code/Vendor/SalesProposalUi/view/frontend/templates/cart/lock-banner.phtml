@@ -1,0 +1,84 @@
+<?php
+
+declare(strict_types=1);
+
+use Magento\Framework\Escaper;
+use Magento\Framework\View\Element\Template;
+use Vendor\SalesProposalUi\ViewModel\IsCartLocked;
+
+/** @var Template $block */
+/** @var Escaper $escaper */
+
+/** @var IsCartLocked $viewModel */
+$viewModel = $block->getData('view_model');
+
+// A regular cart renders no lock UI at all.
+if (!$viewModel->isLocked()) {
+    return;
+}
+?>
+<!--
+    Disabling the controls below is UX courtesy only: the server-side CartLockGuard is the sole
+    enforcement point and refuses any bypassing mutation with its own actionable message
+    (GuardCartConfigure now also refuses the reconfigure PAGE itself, not just its submit, per the
+    same guard). The fieldset switch disables every qty input and remove button inside the cart table
+    in one stroke; the update/clear and coupon controls are disabled individually. The item "Edit"
+    links are handled separately: they render as <a> (Hyvä's item/renderer/actions/edit.phtml), and a
+    disabled fieldset never reaches anchors — only native form controls respond to it — so each is
+    neutralized directly (href removed, marked aria-disabled, dimmed) rather than relying on the
+    fieldset. The Proceed to Checkout button is deliberately untouched (FR-7): the lock must never
+    obstruct completing the order.
+-->
+<div class="message info mb-4 flex flex-wrap items-start gap-2"
+     x-data
+     x-init="['shopping-cart-table'].forEach((id) => {
+                 const fieldset = document.getElementById(id);
+                 if (fieldset) { fieldset.disabled = true; fieldset.classList.add('opacity-50'); }
+             });
+             document.querySelectorAll(
+                 '#form-validate .actions-toolbar button, #discount-coupon-form input, #discount-coupon-form button'
+             ).forEach((control) => {
+                 control.disabled = true;
+                 control.classList.add('opacity-50');
+             });
+             document.querySelectorAll(
+                 '#shopping-cart-table a[href*=&quot;checkout/cart/configure&quot;]'
+             ).forEach((link) => {
+                 link.removeAttribute('href');
+                 link.setAttribute('aria-disabled', 'true');
+                 link.classList.add('opacity-50', 'pointer-events-none');
+             });">
+    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5"
+         stroke="currentColor" class="w-5 h-5 shrink-0 mt-0.5" aria-hidden="true">
+        <path stroke-linecap="round" stroke-linejoin="round"
+              d="M16.5 10.5V6.75a4.5 4.5 0 1 0-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 0 0
+                 2.25-2.25v-6.75a2.25 2.25 0 0 0-2.25-2.25H6.75a2.25 2.25 0 0 0-2.25
+                 2.25v6.75a2.25 2.25 0 0 0 2.25 2.25Z"/>
+    </svg>
+    <span>
+        <?= $escaper->escapeHtml(
+            __(
+                'The contents of this cart are fixed by sales proposal "%1" and cannot be changed. '
+                . 'Place the order as it stands, or ask your sales representative for a revised proposal.',
+                $viewModel->getProposalName()
+            )
+        ) ?>
+        <a href="<?= $escaper->escapeUrl($viewModel->getProposalUrl()) ?>" class="underline font-medium">
+            <?= $escaper->escapeHtml(__('View proposal')) ?>
+        </a>
+    </span>
+    <?php // The way OUT of the locked cart (FR-17): parks the proposal (it stays accepted and
+          // re-enable-able) and brings the customer's previous ordinary cart back. Enforcement and
+          // the status gate live in ProposalManagementInterface::disable(); this is one POST. ?>
+    <form method="post"
+          class="basis-full sm:basis-auto sm:ml-auto"
+          action="<?= $escaper->escapeUrl($block->getUrl('salesproposal/proposal/disable')) ?>">
+        <?= $block->getBlockHtml('formkey') ?>
+        <input type="hidden"
+               name="proposal_id"
+               value="<?= $escaper->escapeHtmlAttr((string) (int) $viewModel->getProposalId()) ?>"/>
+        <button type="submit" class="btn btn-secondary whitespace-nowrap">
+            <?= $escaper->escapeHtml(__('Resume normal shopping')) ?>
+        </button>
+    </form>
+</div>

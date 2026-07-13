@@ -1,0 +1,15 @@
+<?xml version="1.0"?>
+<!--
+    The negotiated fee row on the document totals: the money is inside base_grand_total with no
+    column of its own (ADR-012/013), so without this child the visible rows do not add up to the
+    grand total. Same initTotals pattern core Weee/FPT uses; the block adds nothing for orders
+    that were never negotiated.
+-->
+<page xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/page_configuration.xsd">
+    <body>
+        <referenceBlock name="order_totals">
+            <block class="Vendor\SalesProposalUi\Block\Sales\Order\FeeTotal" name="salesproposal_fee_totals"/>
+        </referenceBlock>
+    </body>
+</page>
