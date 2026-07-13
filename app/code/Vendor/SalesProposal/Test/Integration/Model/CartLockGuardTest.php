@@ -21,7 +21,7 @@ use Vendor\SalesProposalApi\Api\ProposalRepositoryInterface;
  * The decision service against real proposals, a real quote, the real repository and the real audit
  * stack — the ddd-02 verification items a mock cannot prove.
  *
- * Only `activated` locks (7); the materialization window is open until it does; a zero id and an
+ * Only `enabled` or `accepted` locks; the materialization window is open until it does; a zero id and an
  * unlinked quote cost the queries ADR-005 promises and no more (8); a block is one event and one audit
  * line (10), recorded even for a guest (11), and it still throws when the audit cannot be written (12).
  *
@@ -75,14 +75,36 @@ class CartLockGuardTest extends QuoteTotalsIntegrationTestCase
     }
 
     /**
-     * An activated proposal locks its quote: the guard refuses the mutation with ProposalLockedException.
+     * An enabled proposal locks its quote: the guard refuses the mutation with ProposalLockedException.
      *
      * @magentoDataFixture Vendor_SalesProposal::Test/Integration/_files/negotiated_product.php
      */
-    public function testAnActivatedProposalLocksItsQuote(): void
+    public function testAnEnabledProposalLocksItsQuote(): void
     {
         $quote = $this->createCart([['qty' => 2.0, 'price' => 80.0]]);
         $this->linkProposal($quote, [['qty' => 2.0, 'price' => 80.0]]);
+
+        $this->expectException(ProposalLockedException::class);
+
+        $this->guardActingAs(42, UserContextInterface::USER_TYPE_CUSTOMER)
+            ->assertMutable((int)$quote->getId(), CartLockOperation::CART_ITEM_SAVE);
+    }
+
+    /**
+     * The revision-2 half of the lock set (ADR-015 as amended): an `accepted` proposal's kept,
+     * DEACTIVATED cart still holds the negotiated custom prices and will be the active cart again on
+     * re-enable — the guard must refuse mutations on it exactly as on an enabled one, or a single qty
+     * change through core's Quote\Item\Updater wipes custom_price out of a binding offer.
+     *
+     * @magentoDataFixture Vendor_SalesProposal::Test/Integration/_files/negotiated_product.php
+     */
+    public function testAnAcceptedProposalsKeptInactiveCartIsStillLocked(): void
+    {
+        $quote = $this->createCart([['qty' => 2.0, 'price' => 80.0]]);
+        $proposal = $this->linkProposal($quote, [['qty' => 2.0, 'price' => 80.0]]);
+        $this->forceStatus((int)$proposal->getEntityId(), ProposalInterface::STATUS_ACCEPTED);
+        $quote->setIsActive(false);
+        $this->objectManager->get(\Magento\Quote\Api\CartRepositoryInterface::class)->save($quote);
 
         $this->expectException(ProposalLockedException::class);
 
@@ -110,8 +132,8 @@ class CartLockGuardTest extends QuoteTotalsIntegrationTestCase
 
     /**
      * The materialization window: while the offer is still being turned into a cart — the proposal not
-     * yet `activated`, even with the quote already linked — the guard must NOT fire. It fires only after
-     * activation, never during the build.
+     * yet `enabled`, even with the quote already linked — the guard must NOT fire. It fires only after
+     * enablement, never during the build.
      *
      * @magentoDataFixture Vendor_SalesProposal::Test/Integration/_files/negotiated_product.php
      */
@@ -121,14 +143,14 @@ class CartLockGuardTest extends QuoteTotalsIntegrationTestCase
         $proposal = $this->linkProposal($quote, [['qty' => 2.0, 'price' => 80.0]]);
         $proposalId = (int)$proposal->getEntityId();
 
-        // Still being built — the offer not yet `activated`, though the quote is already linked: mutable.
+        // Still being built — the offer not yet `enabled`, though the quote is already linked: mutable.
         $this->forceStatus($proposalId, ProposalInterface::STATUS_OPEN);
         $this->guardActingAs(42, UserContextInterface::USER_TYPE_CUSTOMER)
             ->assertMutable((int)$quote->getId(), CartLockOperation::CART_ITEM_SAVE);
         $this->addToAssertionCount(1);
 
-        // Now activated: locked. Same quote — only the status changed.
-        $this->forceStatus($proposalId, ProposalInterface::STATUS_ACTIVATED);
+        // Now enabled: locked. Same quote — only the status changed.
+        $this->forceStatus($proposalId, ProposalInterface::STATUS_ENABLED);
 
         $this->expectException(ProposalLockedException::class);
         $this->guardActingAs(42, UserContextInterface::USER_TYPE_CUSTOMER)

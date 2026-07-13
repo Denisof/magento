@@ -20,8 +20,9 @@ use Vendor\SalesProposalApi\Api\ProposalRepositoryInterface;
  * The one place that decides whether a materialized quote may still be mutated (FR-16).
  *
  * Stateless by design: lock state is DERIVED on every call from the proposal's status, never stored
- * on the quote and never cached here. `activated` locks; anything else — no proposal, an `ordered`
- * proposal whose transaction has completed, an unsaved cart — is mutable. The single query the guard
+ * on the quote and never cached here. `enabled` or `accepted` locks (ADR-015 as amended); anything
+ * else — no proposal, an `ordered` proposal whose transaction has completed, an unsaved cart — is
+ * mutable. The single query the guard
  * issues, getByQuoteId(), is served from the repository's request-scope identity map (ADR-005), so an
  * ordinary cart pays one cached negative answer for the whole request and the guard needs no cache of
  * its own — nothing to invalidate, nothing to reset between requests.
@@ -61,8 +62,15 @@ class CartLockGuard implements CartLockGuardInterface
         // ADR-005: request-cached, negatives cached too. A NoSuchEntityException from the lookup is a
         // "no proposal" answer and already surfaces as null here; an infrastructure error is not a
         // "mutable" answer and must propagate, so it is deliberately not caught.
+        //
+        // Set membership, not equality (ADR-015 as amended, revision 2): an `accepted` proposal's
+        // kept, inactive cart still holds the negotiated custom prices and will become the active
+        // cart again on re-enable — it must refuse mutations exactly like an `enabled` one, or a
+        // single storefront qty change wipes custom_price. `ordered` stays outside the set: the
+        // offer became an order and the lock releases with the transaction.
         $proposal = $this->proposalRepository->getByQuoteId($quoteId);
-        if ($proposal === null || $proposal->getStatus() !== ProposalInterface::STATUS_ACTIVATED) {
+        $lockedStatuses = [ProposalInterface::STATUS_ENABLED, ProposalInterface::STATUS_ACCEPTED];
+        if ($proposal === null || !in_array($proposal->getStatus(), $lockedStatuses, true)) {
             return;
         }
 

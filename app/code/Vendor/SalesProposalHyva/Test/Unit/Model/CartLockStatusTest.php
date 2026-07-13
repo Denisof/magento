@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Vendor\SalesProposalHyva\Test\Unit\Model;
 
 use Magento\Checkout\Model\Session as CheckoutSession;
+use Magento\Quote\Model\Quote;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Vendor\SalesProposalApi\Api\Data\ProposalInterface;
@@ -13,9 +14,13 @@ use Vendor\SalesProposalHyva\Model\CartLockStatus;
 
 /**
  * The single read-side projection of the lock mirrors the guard's rule exactly: locked iff the
- * session quote is linked to a proposal in the activated status. Anything else — no quote in the
+ * session quote is linked to a proposal in the enabled status. Anything else — no quote in the
  * session, no linkage, an ordered proposal whose transaction completed — is an unlocked cart, and
  * the derived answer is resolved once per request.
+ *
+ * Mocks getQuote() (returning a quote mock), never getQuoteId() directly: the real bug this guards
+ * against was exactly a class that read getQuoteId() without resolving the quote first, which a
+ * getQuoteId()-stubbing test cannot catch since it mocks at the wrong boundary.
  */
 class CartLockStatusTest extends TestCase
 {
@@ -41,9 +46,9 @@ class CartLockStatusTest extends TestCase
     /**
      * @return void
      */
-    public function testAnActivatedLinkedProposalLocksTheCart(): void
+    public function testAnEnabledLinkedProposalLocksTheCart(): void
     {
-        $proposal = $this->proposalInStatus(ProposalInterface::STATUS_ACTIVATED);
+        $proposal = $this->proposalInStatus(ProposalInterface::STATUS_ENABLED);
         $this->primeSessionQuote(self::QUOTE_ID, $proposal);
 
         self::assertTrue($this->cartLockStatus->isLocked());
@@ -55,7 +60,9 @@ class CartLockStatusTest extends TestCase
      */
     public function testNoQuoteInTheSessionIsUnlockedWithoutALookup(): void
     {
-        $this->checkoutSession->method('getQuoteId')->willReturn(null);
+        $quote = $this->createMock(Quote::class);
+        $quote->method('getId')->willReturn(null);
+        $this->checkoutSession->method('getQuote')->willReturn($quote);
         $this->proposalRepository->expects(self::never())->method('getByQuoteId');
 
         self::assertFalse($this->cartLockStatus->isLocked());
@@ -88,8 +95,10 @@ class CartLockStatusTest extends TestCase
      */
     public function testTheAnswerIsDerivedOncePerRequest(): void
     {
-        $proposal = $this->proposalInStatus(ProposalInterface::STATUS_ACTIVATED);
-        $this->checkoutSession->method('getQuoteId')->willReturn(self::QUOTE_ID);
+        $proposal = $this->proposalInStatus(ProposalInterface::STATUS_ENABLED);
+        $quote = $this->createMock(Quote::class);
+        $quote->method('getId')->willReturn(self::QUOTE_ID);
+        $this->checkoutSession->expects(self::once())->method('getQuote')->willReturn($quote);
         $this->proposalRepository->expects(self::once())
             ->method('getByQuoteId')
             ->with(self::QUOTE_ID)
@@ -101,13 +110,28 @@ class CartLockStatusTest extends TestCase
     }
 
     /**
+     * @return void
+     */
+    public function testResolvesViaGetQuoteNotGetQuoteIdSoTheAnswerNeverDependsOnRequestOrdering(): void
+    {
+        $proposal = $this->proposalInStatus(ProposalInterface::STATUS_ENABLED);
+        $this->primeSessionQuote(self::QUOTE_ID, $proposal);
+
+        $this->checkoutSession->expects(self::never())->method('getQuoteId');
+
+        self::assertTrue($this->cartLockStatus->isLocked());
+    }
+
+    /**
      * @param int $quoteId
      * @param ProposalInterface|null $proposal
      * @return void
      */
     private function primeSessionQuote(int $quoteId, ?ProposalInterface $proposal): void
     {
-        $this->checkoutSession->method('getQuoteId')->willReturn($quoteId);
+        $quote = $this->createMock(Quote::class);
+        $quote->method('getId')->willReturn($quoteId);
+        $this->checkoutSession->method('getQuote')->willReturn($quote);
         $this->proposalRepository->method('getByQuoteId')->with($quoteId)->willReturn($proposal);
     }
 

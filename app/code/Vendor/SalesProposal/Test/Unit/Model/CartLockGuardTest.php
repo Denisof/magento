@@ -20,7 +20,7 @@ use Vendor\SalesProposalApi\Api\ProposalRepositoryInterface;
 
 /**
  * The single lock-decision point (FR-16). The tests assert the whole decision table: a zero id and an
- * ordinary cart short-circuit; an `ordered` proposal releases; only `activated` locks — and a lock is
+ * ordinary cart short-circuit; an `ordered` proposal releases; only `enabled` or `accepted` locks — and a lock is
  * one dispatch, one throw, with an actionable message, and it holds even when the audit cannot be
  * written.
  */
@@ -100,13 +100,13 @@ class CartLockGuardTest extends TestCase
     }
 
     /**
-     * `activated` is the ONLY status that locks. An `ordered` proposal still points at its now-inactive
-     * quote, but the transaction is placed and free to finish — and every other status a linked quote
-     * could carry passes too.
+     * `enabled` and `accepted` are the ONLY statuses that lock (ADR-015 as amended). An `ordered`
+     * proposal still points at its now-inactive quote, but the transaction is placed and free to
+     * finish — and every other status a linked quote could carry passes too.
      *
      * @dataProvider nonLockingStatusProvider
      */
-    public function testOnlyActivatedLocks(string $status): void
+    public function testOnlyPostAcceptanceStatusesLock(string $status): void
     {
         $this->proposalRepository->method('getByQuoteId')->willReturn($this->proposal($status));
         $this->eventManager->expects(self::never())->method('dispatch');
@@ -129,15 +129,30 @@ class CartLockGuardTest extends TestCase
     }
 
     /**
-     * Every guarded operation throws on an activated cart. The message is actionable and names the
+     * The revision-2 half of the lock set: an `accepted` proposal's kept, inactive cart still holds
+     * the negotiated custom prices and will be the active cart again on re-enable — it must refuse
+     * mutations exactly like an `enabled` one, or a single qty change wipes custom_price.
+     */
+    public function testAnAcceptedProposalsKeptCartIsStillLocked(): void
+    {
+        $this->proposalRepository->method('getByQuoteId')
+            ->willReturn($this->proposal(ProposalInterface::STATUS_ACCEPTED));
+
+        $this->expectException(ProposalLockedException::class);
+
+        $this->guard->assertMutable(self::QUOTE_ID, CartLockOperation::CART_ITEM_SAVE);
+    }
+
+    /**
+     * Every guarded operation throws on a locked cart. The message is actionable and names the
      * proposal, so a locked cart is never a dead end without an explanation.
      *
      * @dataProvider operationProvider
      */
-    public function testAnActivatedCartIsBlockedForEveryOperation(string $operation, string $expectInMessage): void
+    public function testALockedCartIsBlockedForEveryOperation(string $operation, string $expectInMessage): void
     {
         $this->proposalRepository->method('getByQuoteId')
-            ->willReturn($this->proposal(ProposalInterface::STATUS_ACTIVATED));
+            ->willReturn($this->proposal(ProposalInterface::STATUS_ENABLED));
         $this->blockedAttemptActor->method('resolve')
             ->willReturn(['type' => TransitionContext::ACTOR_CUSTOMER, 'id' => 42]);
         $this->eventManager->expects(self::once())->method('dispatch');
@@ -178,7 +193,7 @@ class CartLockGuardTest extends TestCase
     public function testABlockDispatchesTheEventExactlyOnceWithItsFacts(): void
     {
         $this->proposalRepository->method('getByQuoteId')
-            ->willReturn($this->proposal(ProposalInterface::STATUS_ACTIVATED));
+            ->willReturn($this->proposal(ProposalInterface::STATUS_ENABLED));
         $this->blockedAttemptActor->method('resolve')
             ->willReturn(['type' => TransitionContext::ACTOR_ADMIN, 'id' => 7]);
 
@@ -215,7 +230,7 @@ class CartLockGuardTest extends TestCase
     public function testAGuestBlockIsRecordedNotRefused(): void
     {
         $this->proposalRepository->method('getByQuoteId')
-            ->willReturn($this->proposal(ProposalInterface::STATUS_ACTIVATED));
+            ->willReturn($this->proposal(ProposalInterface::STATUS_ENABLED));
         $this->blockedAttemptActor->method('resolve')
             ->willReturn(['type' => BlockedAttemptActor::ACTOR_GUEST, 'id' => 0]);
 
@@ -244,7 +259,7 @@ class CartLockGuardTest extends TestCase
     public function testADispatchFailureIsSwallowedButTheLockStillThrows(): void
     {
         $this->proposalRepository->method('getByQuoteId')
-            ->willReturn($this->proposal(ProposalInterface::STATUS_ACTIVATED));
+            ->willReturn($this->proposal(ProposalInterface::STATUS_ENABLED));
         $this->blockedAttemptActor->method('resolve')
             ->willReturn(['type' => TransitionContext::ACTOR_CUSTOMER, 'id' => 42]);
 
