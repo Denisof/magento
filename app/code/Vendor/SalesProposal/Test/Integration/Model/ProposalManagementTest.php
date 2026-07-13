@@ -4,8 +4,9 @@ declare(strict_types=1);
 
 namespace Vendor\SalesProposal\Test\Integration\Model;
 
-use Magento\Framework\Exception\LocalizedException;
+use Magento\Framework\Exception\AuthorizationException;
 use Magento\Framework\Exception\NoSuchEntityException;
+use Magento\Quote\Api\CartRepositoryInterface;
 use Vendor\SalesProposal\Model\ErrorCode;
 use Vendor\SalesProposal\Model\Event\ProposalActivatedPayload;
 use Vendor\SalesProposal\Model\Event\ProposalCreatedPayload;
@@ -20,6 +21,7 @@ use Vendor\SalesProposalApi\Api\Data\ProposalInterface;
 use Vendor\SalesProposalApi\Api\Data\ProposalItemRequestInterface;
 use Vendor\SalesProposalApi\Api\Exception\InvalidTransitionException;
 use Vendor\SalesProposalApi\Api\Exception\ProposalStateConflictException;
+use Vendor\SalesProposalApi\Api\Exception\ProposalValidationException;
 
 /**
  * The management service against the whole real stack: real database, real catalog, real customers,
@@ -693,35 +695,113 @@ class ProposalManagementTest extends ManagementIntegrationTestCase
     }
 
     /**
-     * enable() refuses loudly until bolt 009 ships the materializer.
+     * enable() end to end (bolt 009): the owning customer accepts an open proposal and the whole
+     * bolt-007/008 machine runs behind the one service call — terms stamped, cart materialized and
+     * active, status moved by the state machine.
      *
-     * The guard this test exists for: a future refactor that quietly turns the throw into a no-op — or
-     * into a half-activation that stamps terms_accepted_at without materializing a cart — would leave
-     * the customer believing they had accepted an offer that no checkout knows about. Until the
-     * materializer exists, refusing is the only honest answer, and the suite says so out loud.
+     * @magentoDataFixture Magento/Customer/_files/customer.php
+     * @magentoDataFixture Vendor_SalesProposal::Test/Integration/_files/negotiated_product.php
+     * @magentoConfigFixture current_store tax/calculation/price_includes_tax 0
      */
-    public function testEnableIsNotImplementedYetAndRefusesLoudly(): void
+    public function testEnableActivatesAnOwnedOpenProposal(): void
+    {
+        $customerId = $this->customerIdOf();
+        $this->actingAsCustomer($customerId);
+        $proposal = $this->createProposal(
+            [
+                ProposalInterface::STATUS => ProposalInterface::STATUS_OPEN,
+                ProposalInterface::CUSTOMER_ID => $customerId,
+            ],
+            [['sku' => 'sp-widget', 'qty' => 1.0, 'price' => 50.0]]
+        );
+        $proposalId = (int)$proposal->getEntityId();
+
+        $enabled = $this->management()->enable($proposalId, true);
+
+        self::assertSame(ProposalInterface::STATUS_ACTIVATED, $enabled->getStatus());
+        self::assertSame(ProposalInterface::STATUS_ACTIVATED, $this->rawStatus($proposalId));
+        self::assertNotNull(
+            $this->rawColumn($proposalId, 'terms_accepted_at'),
+            'Enabling constitutes acceptance, stamped before materialization (FR-6).'
+        );
+
+        $quoteId = (int)$this->rawColumn($proposalId, 'materialized_quote_id');
+        self::assertGreaterThan(0, $quoteId);
+        self::assertTrue(
+            (bool)$this->objectManager->get(CartRepositoryInterface::class)->get($quoteId)->getIsActive(),
+            'The materialized quote is the customer\'s active cart.'
+        );
+    }
+
+    /**
+     * The terms gate at the service layer: a false flag refuses with the stable code and writes
+     * NOTHING — no timestamp, no status move, no cart, no audit line.
+     */
+    public function testEnableWithoutAcceptedTermsWritesNothing(): void
+    {
+        $this->actingAsCustomer(self::CUSTOMER_ID);
+        $proposal = $this->createProposal([ProposalInterface::STATUS => ProposalInterface::STATUS_OPEN]);
+        $proposalId = (int)$proposal->getEntityId();
+
+        try {
+            $this->management()->enable($proposalId, false);
+            self::fail('Unaccepted terms must refuse the activation.');
+        } catch (ProposalValidationException $e) {
+            self::assertSame(ErrorCode::TERMS_NOT_ACCEPTED, $e->getErrorCode());
+        }
+
+        self::assertSame(ProposalInterface::STATUS_OPEN, $this->rawStatus($proposalId));
+        self::assertNull($this->rawColumn($proposalId, 'terms_accepted_at'));
+        self::assertNull($this->rawColumn($proposalId, 'materialized_quote_id'));
+        self::assertSame([], $this->auditLinesAppendedByThisTest());
+    }
+
+    /**
+     * The write plane keeps the existence oracle closed: another customer's enable is denied with the
+     * byte-identical message a nonexistent proposal produces, and zero trace is left.
+     */
+    public function testEnableOfAForeignProposalIsIndistinguishableFromAMiss(): void
+    {
+        $this->actingAsCustomer(self::CUSTOMER_ID);
+        $proposal = $this->createProposal([
+            ProposalInterface::STATUS => ProposalInterface::STATUS_OPEN,
+            ProposalInterface::CUSTOMER_ID => self::CUSTOMER_ID + 1,
+        ]);
+        $proposalId = (int)$proposal->getEntityId();
+
+        try {
+            $this->management()->enable($proposalId, true);
+            self::fail('A foreign proposal must be denied.');
+        } catch (NoSuchEntityException $e) {
+            self::assertSame(
+                (string)__('No sales proposal with ID "%1" exists.', $proposalId),
+                $e->getMessage(),
+                'The denial must be byte-identical to a genuine miss.'
+            );
+        }
+
+        self::assertSame(ProposalInterface::STATUS_OPEN, $this->rawStatus($proposalId));
+        self::assertNull($this->rawColumn($proposalId, 'terms_accepted_at'));
+    }
+
+    /**
+     * Enabling is the customer's act — it constitutes THEIR acceptance — so the sales plane is refused
+     * it, exactly as the customer plane is refused composition. The default acting identity of this
+     * harness is an admin, which is precisely the caller that must bounce.
+     */
+    public function testEnableRefusesTheSalesPlane(): void
     {
         $proposal = $this->createProposal([ProposalInterface::STATUS => ProposalInterface::STATUS_OPEN]);
         $proposalId = (int)$proposal->getEntityId();
 
         try {
             $this->management()->enable($proposalId, true);
-            self::fail('enable() must refuse until the materializer ships (bolt 009).');
-        } catch (LocalizedException $e) {
-            self::assertSame('Proposal activation is not available yet.', $e->getMessage());
+            self::fail('An admin must not accept terms on a customer\'s behalf.');
+        } catch (AuthorizationException $e) {
+            self::assertStringContainsString('enable a sales proposal', $e->getMessage());
         }
 
-        self::assertSame(
-            ProposalInterface::STATUS_OPEN,
-            $this->rawStatus($proposalId),
-            'A refusal must not have half-activated the proposal.'
-        );
-        self::assertNull(
-            $this->rawColumn($proposalId, 'terms_accepted_at'),
-            'Nothing may stamp terms acceptance before the proposal can actually be materialized.'
-        );
-        self::assertNull($this->rawColumn($proposalId, 'materialized_quote_id'));
-        self::assertSame([], $this->auditLinesAppendedByThisTest());
+        self::assertSame(ProposalInterface::STATUS_OPEN, $this->rawStatus($proposalId));
+        self::assertNull($this->rawColumn($proposalId, 'terms_accepted_at'));
     }
 }

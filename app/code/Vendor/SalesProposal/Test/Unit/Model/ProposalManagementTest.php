@@ -9,8 +9,8 @@ use Magento\Framework\Api\AttributeValueFactory;
 use Magento\Framework\Api\ExtensionAttributesFactory;
 use Magento\Framework\Event\ManagerInterface;
 use Magento\Framework\Exception\AuthorizationException;
-use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\Exception\NoSuchEntityException;
+use Magento\Quote\Api\Data\CartInterface;
 use Magento\Framework\Model\Context;
 use Magento\Framework\Registry;
 use Magento\Framework\Serialize\Serializer\Json;
@@ -30,6 +30,7 @@ use Vendor\SalesProposal\Model\ProposalCreateRequest;
 use Vendor\SalesProposal\Model\ProposalFactory;
 use Vendor\SalesProposal\Model\ProposalItem;
 use Vendor\SalesProposal\Model\ProposalItemRequest;
+use Vendor\SalesProposal\Model\OwnershipValidator;
 use Vendor\SalesProposal\Model\ProposalManagement;
 use Vendor\SalesProposal\Model\ResourceModel\Proposal as ProposalResource;
 use Vendor\SalesProposal\Model\ResourceModel\ProposalItem as ProposalItemResource;
@@ -43,6 +44,7 @@ use Vendor\SalesProposalApi\Api\Data\ProposalItemRequestInterface;
 use Vendor\SalesProposalApi\Api\Exception\InvalidTransitionException;
 use Vendor\SalesProposalApi\Api\Exception\ProposalStateConflictException;
 use Vendor\SalesProposalApi\Api\Exception\ProposalValidationException;
+use Vendor\SalesProposalApi\Api\MaterializerInterface;
 use Vendor\SalesProposalApi\Api\ProposalManagementInterface;
 use Vendor\SalesProposalApi\Api\ProposalRepositoryInterface;
 
@@ -102,6 +104,11 @@ class ProposalManagementTest extends TestCase
      */
     private array $grandTotalsAtSaveTime = [];
 
+    /**
+     * @var MaterializerInterface&MockObject
+     */
+    private MaterializerInterface $materializer;
+
     private ProposalManagement $management;
 
     protected function setUp(): void
@@ -141,6 +148,8 @@ class ProposalManagementTest extends TestCase
         $dateTime = $this->createMock(DateTime::class);
         $dateTime->method('gmtDate')->willReturn(self::NOW);
 
+        $this->materializer = $this->createMock(MaterializerInterface::class);
+
         $this->management = new ProposalManagement(
             $this->proposalRepository,
             $proposalFactory,
@@ -151,7 +160,9 @@ class ProposalManagementTest extends TestCase
             $this->stateMachine,
             $storeManager,
             $this->eventManager,
-            $dateTime
+            $dateTime,
+            new OwnershipValidator(),
+            $this->materializer
         );
     }
 
@@ -708,15 +719,139 @@ class ProposalManagementTest extends TestCase
     }
 
     /**
-     * Activation ships in bolt 009. Until then the method refuses loudly: half-activating a proposal —
-     * stamping terms acceptance with no materialized cart behind it — would be worse than not trying.
+     * The enable sequence (bolt 009): ownership passes, terms are stamped and SAVED before the
+     * materializer runs — the call-order assertion is made from inside the materializer stub, at the
+     * only moment it can be made honestly — and the caller receives the repository's fresh read.
      */
-    public function testEnableIsNotAvailableYet(): void
+    public function testEnableStampsTermsThenDelegatesToTheMaterializer(): void
     {
-        $this->expectException(LocalizedException::class);
-        $this->expectExceptionMessage('Proposal activation is not available yet.');
+        $this->authenticateCustomer(self::CUSTOMER_ID);
+        $proposal = $this->makeProposal([
+            'entity_id' => self::PROPOSAL_ID,
+            'customer_id' => self::CUSTOMER_ID,
+            'status' => ProposalInterface::STATUS_OPEN,
+        ]);
+        $this->proposalRepository->method('get')->with(self::PROPOSAL_ID)->willReturn($proposal);
 
+        $this->materializer->expects(self::once())->method('materialize')
+            ->with(self::PROPOSAL_ID)
+            ->willReturnCallback(function () use ($proposal): CartInterface {
+                self::assertSame(
+                    self::NOW,
+                    $proposal->getTermsAcceptedAt(),
+                    'The acceptance moment must be stamped before materialization runs (FR-6).'
+                );
+                self::assertContains(
+                    $proposal,
+                    $this->saved,
+                    'The stamp must be persisted before materialization runs.'
+                );
+
+                return $this->createMock(CartInterface::class);
+            });
+
+        $result = $this->management->enable(self::PROPOSAL_ID, true);
+
+        self::assertSame($proposal, $result);
+    }
+
+    /**
+     * The terms gate: a false flag is refused with the stable terms_not_accepted code, and NOTHING has
+     * happened — no timestamp, no save, and the materializer was never invoked.
+     */
+    public function testEnableWithoutAcceptedTermsRefusesBeforeAnythingIsWritten(): void
+    {
+        $this->authenticateCustomer(self::CUSTOMER_ID);
+        $proposal = $this->makeProposal([
+            'entity_id' => self::PROPOSAL_ID,
+            'customer_id' => self::CUSTOMER_ID,
+            'status' => ProposalInterface::STATUS_OPEN,
+        ]);
+        $this->proposalRepository->method('get')->willReturn($proposal);
+        $this->materializer->expects(self::never())->method('materialize');
+
+        try {
+            $this->management->enable(self::PROPOSAL_ID, false);
+            self::fail('Unaccepted terms must refuse the activation.');
+        } catch (ProposalValidationException $e) {
+            self::assertSame(ErrorCode::TERMS_NOT_ACCEPTED, $e->getErrorCode());
+        }
+
+        self::assertNull($proposal->getTermsAcceptedAt(), 'No timestamp may be written on refusal.');
+        self::assertSame([], $this->saved, 'Nothing may be persisted on refusal.');
+    }
+
+    /**
+     * The ownership rule on the write plane: a foreign proposal is denied with the byte-identical
+     * NoSuchEntityException a nonexistent one produces — the existence oracle stays closed — and the
+     * materializer is never reached.
+     */
+    public function testEnableOfAForeignProposalIsIndistinguishableFromAMissingOne(): void
+    {
+        $this->authenticateCustomer(self::CUSTOMER_ID);
+        $proposal = $this->makeProposal([
+            'entity_id' => self::PROPOSAL_ID,
+            'customer_id' => 999,
+            'status' => ProposalInterface::STATUS_OPEN,
+        ]);
+        $this->proposalRepository->method('get')->willReturn($proposal);
+        $this->materializer->expects(self::never())->method('materialize');
+
+        try {
+            $this->management->enable(self::PROPOSAL_ID, true);
+            self::fail('A foreign proposal must be denied.');
+        } catch (NoSuchEntityException $e) {
+            self::assertSame(
+                (string)__('No sales proposal with ID "%1" exists.', self::PROPOSAL_ID),
+                $e->getMessage(),
+                'The denial must be byte-identical to a genuine miss.'
+            );
+        }
+
+        self::assertNull($proposal->getTermsAcceptedAt(), 'A foreign caller must leave zero trace.');
+        self::assertSame([], $this->saved);
+    }
+
+    /**
+     * Enabling is the customer's act — it constitutes THEIR acceptance of the terms — so an admin or
+     * integration token is refused even though the sales plane may do everything else. Defense in
+     * depth behind the route's `self` resource.
+     */
+    public function testEnableRefusesNonCustomerActors(): void
+    {
+        $this->authenticateAdmin(7);
+        $this->materializer->expects(self::never())->method('materialize');
+        $this->proposalRepository->method('get')->willReturn($this->makeProposal([
+            'entity_id' => self::PROPOSAL_ID,
+            'customer_id' => self::CUSTOMER_ID,
+            'status' => ProposalInterface::STATUS_OPEN,
+        ]));
+
+        $this->expectException(AuthorizationException::class);
         $this->management->enable(self::PROPOSAL_ID, true);
+    }
+
+    /**
+     * The materializer's own refusal — stock, currency, total mismatch, wrong status — propagates
+     * unwrapped with its error code intact (ADR-011): this endpoint adds no state logic of its own.
+     */
+    public function testEnablePropagatesTheMaterializersRefusalUnwrapped(): void
+    {
+        $this->authenticateCustomer(self::CUSTOMER_ID);
+        $this->proposalRepository->method('get')->willReturn($this->makeProposal([
+            'entity_id' => self::PROPOSAL_ID,
+            'customer_id' => self::CUSTOMER_ID,
+            'status' => ProposalInterface::STATUS_OPEN,
+        ]));
+        $refusal = new ProposalValidationException(__('not salable'), ErrorCode::SKU_NOT_SALABLE);
+        $this->materializer->method('materialize')->willThrowException($refusal);
+
+        try {
+            $this->management->enable(self::PROPOSAL_ID, true);
+            self::fail('The materializer refusal must propagate.');
+        } catch (ProposalValidationException $e) {
+            self::assertSame($refusal, $e, 'The refusal must propagate unwrapped, cause and code intact.');
+        }
     }
 
     /**
