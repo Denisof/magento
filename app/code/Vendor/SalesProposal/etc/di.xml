@@ -210,4 +210,34 @@
                 type="Vendor\SalesProposal\Plugin\AdminOrder\GuardCustomerCart"
                 sortOrder="10"/>
     </type>
+
+    <!--
+        Rate limiting (bolt 012, ADR-014): per-typeId limit config for core's backpressure enforcer.
+        Five buckets, one manager — the manager varies the number by identity tier, and the bucket is
+        keyed by identity in core's Redis logger. Mirrors module-quote/etc/di.xml:147-155. The
+        matching route->typeId extractor is registered in etc/webapi_rest/di.xml; a typeId present in
+        only one of the two composites goes silently unlimited, so the two lists must stay in step.
+    -->
+    <type name="Magento\Framework\App\Backpressure\SlidingWindow\CompositeLimitConfigManager">
+        <arguments>
+            <argument name="configs" xsi:type="array">
+                <item name="proposal-create" xsi:type="object">Vendor\SalesProposal\Model\Backpressure\ProposalLimitConfigManager</item>
+                <item name="proposal-open" xsi:type="object">Vendor\SalesProposal\Model\Backpressure\ProposalLimitConfigManager</item>
+                <item name="proposal-items" xsi:type="object">Vendor\SalesProposal\Model\Backpressure\ProposalLimitConfigManager</item>
+                <item name="proposal-revoke" xsi:type="object">Vendor\SalesProposal\Model\Backpressure\ProposalLimitConfigManager</item>
+                <item name="proposal-read" xsi:type="object">Vendor\SalesProposal\Model\Backpressure\ProposalLimitConfigManager</item>
+            </argument>
+        </arguments>
+    </type>
+
+    <!--
+        The throttle auditor writes to the module's audit channel (the virtualType above) and reports
+        a swallowed audit failure to the default operational logger — the same two-logger split as
+        AuditTrailObserver (ADR-007).
+    -->
+    <type name="Vendor\SalesProposal\Model\Backpressure\ThrottleAuditor">
+        <arguments>
+            <argument name="auditLogger" xsi:type="object">Vendor\SalesProposal\Logger\AuditLogger</argument>
+        </arguments>
+    </type>
 </config>

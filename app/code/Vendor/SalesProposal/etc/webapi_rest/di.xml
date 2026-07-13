@@ -14,4 +14,31 @@
                 type="Vendor\SalesProposal\Plugin\Webapi\RenderProposalErrors"
                 sortOrder="10"/>
     </type>
+
+    <!--
+        Rate limiting (bolt 012, ADR-014), REST area only — the composites and the RequestValidator
+        run nowhere else. The extractor maps this module's routes to five typeIds and returns null for
+        every foreign route (no foreign endpoint is ever counted) and on Redis-less stacks (fail-open
+        without per-request log spam). The matching per-typeId limit config lives in the global
+        etc/di.xml; both lists must stay in step or a route goes silently unlimited.
+    -->
+    <type name="Magento\Framework\Webapi\Backpressure\CompositeRequestTypeExtractor">
+        <arguments>
+            <argument name="extractors" xsi:type="array">
+                <item name="sales_proposal" xsi:type="object">Vendor\SalesProposal\Model\Backpressure\WebapiRequestTypeExtractor</item>
+            </argument>
+        </arguments>
+    </type>
+
+    <!--
+        Retry-After + throttle audit. Around RequestValidator::validate() — the public seam wrapping
+        the non-interceptable private checkBackpressure(). The 429 is thrown pre-dispatch, before any
+        service runs, so this plugin is the only lifecycle point that can header it and audit it
+        (ADR-014). Rethrows the exception unchanged.
+    -->
+    <type name="Magento\Webapi\Controller\Rest\RequestValidator">
+        <plugin name="vendor_salesproposal_add_retry_after_header"
+                type="Vendor\SalesProposal\Plugin\Webapi\AddRetryAfterHeader"
+                sortOrder="10"/>
+    </type>
 </config>

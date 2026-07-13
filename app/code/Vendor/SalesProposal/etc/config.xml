@@ -1,0 +1,27 @@
+<?xml version="1.0"?>
+<!--
+    Rate-limiting defaults (bolt 012).
+
+    enabled = 1: the module ships with limiting ON. This is safe because the extractor also requires a
+    configured backpressure request logger before it engages, so a Redis-less stack is a silent no-op
+    rather than a per-request error log — enabling here does not depend on the deployer reading a note.
+
+    The three tier limits default to 100 requests and the window to an hour (FR-13's LimitConfig(100,
+    3600)) — generous for any real client, a firm ceiling against a scripted flood. A tier limit of 0 or
+    below is read as "no limit for this tier" (see ProposalLimitConfigManager::normalize), never as a
+    zero-request lockout.
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Store:etc/config.xsd">
+    <default>
+        <sales_proposal>
+            <backpressure>
+                <enabled>1</enabled>
+                <customer_limit>100</customer_limit>
+                <admin_limit>100</admin_limit>
+                <ip_limit>100</ip_limit>
+                <period>3600</period>
+            </backpressure>
+        </sales_proposal>
+    </default>
+</config>

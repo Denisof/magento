@@ -1,0 +1,77 @@
+<?xml version="1.0"?>
+<!--
+    The rate-limiting surface (bolt 012). Its own section rather than a group under a core one, because
+    the thresholds are the module's own contract and an admin should find them under Sales Proposals,
+    not buried in checkout.
+
+    Thresholds are per identity TIER (customer / admin / integrations-and-guests), five fields instead
+    of typeId × tier (25) — the buckets are per operation, but they share a tier's number by decision;
+    if one operation ever needs its own budget that is an additive field, not a redesign.
+
+    The 0-means-unlimited reading is stated on each limit's comment: core rejects when count > limit, so
+    a literal 0 would lock the tier out on request #1 — the module normalizes <=0 to unlimited instead,
+    and the admin must not be surprised by it. Limits depend on `enabled`, as core's Quote section does.
+
+    ACL rides the existing Vendor_SalesProposal::proposal resource tree; no new resource.
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Config:etc/system_file.xsd">
+    <system>
+        <section id="sales_proposal" translate="label" type="text" sortOrder="900" showInDefault="1"
+                 showInWebsite="1" showInStore="1">
+            <label>Sales Proposals</label>
+            <tab>sales</tab>
+            <resource>Vendor_SalesProposal::proposal</resource>
+            <group id="backpressure" translate="label" type="text" sortOrder="10" showInDefault="1"
+                   showInWebsite="1" showInStore="1">
+                <label>Rate limiting</label>
+                <field id="enabled" translate="label" type="select" sortOrder="1" showInDefault="1"
+                       showInWebsite="1" showInStore="1" canRestore="1">
+                    <label>Enable rate limiting for proposal API routes</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                    <comment>Requires a Redis backpressure request logger; without one the limiter is a
+                        silent no-op.</comment>
+                </field>
+                <field id="customer_limit" translate="label comment" type="text" sortOrder="2"
+                       showInDefault="1" showInWebsite="1" showInStore="1" canRestore="1">
+                    <label>Requests limit per authenticated customer</label>
+                    <validate>validate-number</validate>
+                    <comment>Requests allowed per window for a logged-in customer. 0 or below means no
+                        limit for this tier — never zero requests.</comment>
+                    <depends>
+                        <field id="enabled">1</field>
+                    </depends>
+                </field>
+                <field id="admin_limit" translate="label comment" type="text" sortOrder="3"
+                       showInDefault="1" showInWebsite="1" showInStore="1" canRestore="1">
+                    <label>Requests limit per admin user</label>
+                    <validate>validate-number</validate>
+                    <comment>Requests allowed per window for an authenticated admin. 0 or below means no
+                        limit for this tier — never zero requests.</comment>
+                    <depends>
+                        <field id="enabled">1</field>
+                    </depends>
+                </field>
+                <field id="ip_limit" translate="label comment" type="text" sortOrder="4"
+                       showInDefault="1" showInWebsite="1" showInStore="1" canRestore="1">
+                    <label>Requests limit per IP (integrations and guests)</label>
+                    <validate>validate-number</validate>
+                    <comment>Requests allowed per window for a token-less integration or guest, keyed by
+                        remote IP. 0 or below means no limit for this tier — never zero requests.</comment>
+                    <depends>
+                        <field id="enabled">1</field>
+                    </depends>
+                </field>
+                <field id="period" translate="label" type="select" sortOrder="5" showInDefault="1"
+                       showInWebsite="1" showInStore="1" canRestore="1">
+                    <label>Counter resets in a ...</label>
+                    <source_model>Vendor\SalesProposal\Model\Backpressure\Config\PeriodSource</source_model>
+                    <backend_model>Vendor\SalesProposal\Model\Backpressure\Config\PeriodValue</backend_model>
+                    <depends>
+                        <field id="enabled">1</field>
+                    </depends>
+                </field>
+            </group>
+        </section>
+    </system>
+</config>
