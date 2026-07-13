@@ -141,15 +141,12 @@ class ProposalViewTest extends TestCase
         return [
             'effectively open and not expired' => [ProposalInterface::STATUS_OPEN, false, null, true],
             'open in the column but expired in fact' => [ProposalInterface::STATUS_EXPIRED, true, null, false],
-            'enabled with a live materialized quote is a re-enable' =>
-                [ProposalInterface::STATUS_ENABLED, false, 99, true],
-            'enabled but the materialized quote is gone' =>
-                [ProposalInterface::STATUS_ENABLED, false, null, false],
-            'enabled but expired' => [ProposalInterface::STATUS_ENABLED, true, 99, false],
+            'enabled shows the disable action instead of a second enable' =>
+                [ProposalInterface::STATUS_ENABLED, false, 99, false],
             'accepted with a live materialized quote is a re-enable' =>
                 [ProposalInterface::STATUS_ACCEPTED, false, 99, true],
-            'accepted but the materialized quote is gone' =>
-                [ProposalInterface::STATUS_ACCEPTED, false, null, false],
+            'accepted with the cart gone is STILL a re-enable (service re-materializes, ADR-013)' =>
+                [ProposalInterface::STATUS_ACCEPTED, false, null, true],
             'revoked' => [ProposalInterface::STATUS_REVOKED, false, null, false],
         ];
     }
@@ -190,7 +187,7 @@ class ProposalViewTest extends TestCase
     public static function isReEnableProvider(): array
     {
         return [
-            'enabled is a re-enable' => [ProposalInterface::STATUS_ENABLED, true],
+            'enabled is NOT a re-enable form (it shows disable)' => [ProposalInterface::STATUS_ENABLED, false],
             'accepted is a re-enable' => [ProposalInterface::STATUS_ACCEPTED, true],
             'open is a first-time accept' => [ProposalInterface::STATUS_OPEN, false],
             'revoked is neither' => [ProposalInterface::STATUS_REVOKED, false],
@@ -225,7 +222,7 @@ class ProposalViewTest extends TestCase
     public function testEnableFormCopyDiffersBetweenAcceptAndReEnable(): void
     {
         $open = $this->enableCopyForEffectiveStatus(ProposalInterface::STATUS_OPEN);
-        $reEnable = $this->enableCopyForEffectiveStatus(ProposalInterface::STATUS_ENABLED);
+        $reEnable = $this->enableCopyForEffectiveStatus(ProposalInterface::STATUS_ACCEPTED);
 
         self::assertSame('Accept and enable this proposal', $open['heading']);
         self::assertSame('Switch your active cart back to this proposal', $reEnable['heading']);
@@ -235,7 +232,7 @@ class ProposalViewTest extends TestCase
             $open['description']
         );
         self::assertSame(
-            'This proposal is already active for your account. Switching makes it your active cart '
+            'You have already accepted this proposal. Switching makes it your active cart '
             . 'again with the negotiated prices above.',
             $reEnable['description']
         );

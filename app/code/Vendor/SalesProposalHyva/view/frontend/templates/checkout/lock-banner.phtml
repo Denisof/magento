@@ -34,4 +34,16 @@ if (!$viewModel->isLocked()) {
             <?= $escaper->escapeHtml(__('View proposal')) ?>
         </a>
     </span>
+    <?php // The way OUT (FR-17): parks the proposal and restores the previous ordinary cart. The
+          // customer leaves checkout by design here — the redirect lands on the restored cart. ?>
+    <form method="post"
+          action="<?= $escaper->escapeUrl($block->getUrl('salesproposal/proposal/disable')) ?>">
+        <?= $block->getBlockHtml('formkey') ?>
+        <input type="hidden"
+               name="proposal_id"
+               value="<?= $escaper->escapeHtmlAttr((string) (int) $viewModel->getProposalId()) ?>"/>
+        <button type="submit" class="action secondary salesproposal-resume-shopping">
+            <?= $escaper->escapeHtml(__('Resume normal shopping')) ?>
+        </button>
+    </form>
 </div>

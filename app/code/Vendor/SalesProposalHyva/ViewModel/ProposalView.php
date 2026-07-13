@@ -189,13 +189,39 @@ class ProposalView implements ArgumentInterface
 
         return match ($this->statusPresenter->getEffectiveStatus($proposal)) {
             ProposalInterface::STATUS_OPEN => true,
-            // Revision-2 interim (substitution rule): both post-acceptance states keep the old
-            // gating; bolt 021 ships the final semantics (enabled -> disable button, accepted ->
-            // switch button without the dead-link gate, since re-enable re-materializes).
-            ProposalInterface::STATUS_ENABLED,
-            ProposalInterface::STATUS_ACCEPTED => $proposal->getMaterializedQuoteId() !== null,
+            // An accepted proposal is always re-enable-able: when its kept cart was deleted by
+            // Magento's quote cleanup, the service re-materializes it (ADR-013) — so the old
+            // dead-link gate would hide a button that works. An ENABLED proposal shows the
+            // disable action instead (canDisable), never a second enable.
+            ProposalInterface::STATUS_ACCEPTED => true,
             default => false,
         };
+    }
+
+    /**
+     * Whether the "Resume normal shopping" action should render: exactly when this proposal is the
+     * customer's current cart. Presentational gating only — ProposalManagementInterface::disable()
+     * re-decides on submit (FR-17).
+     *
+     * @return bool
+     * @throws NoSuchEntityException
+     */
+    public function canDisable(): bool
+    {
+        return $this->statusPresenter->getEffectiveStatus($this->getProposal())
+            === ProposalInterface::STATUS_ENABLED;
+    }
+
+    /**
+     * The moment the terms were accepted, store timezone — shown on the switch form instead of a
+     * second checkbox: switching your cart back is not a fresh acceptance (revision 2).
+     *
+     * @return string|null
+     * @throws NoSuchEntityException
+     */
+    public function getFormattedTermsAcceptedAt(): ?string
+    {
+        return $this->statusPresenter->getFormattedTermsAcceptedAt($this->getProposal());
     }
 
     /**
@@ -207,11 +233,8 @@ class ProposalView implements ArgumentInterface
      */
     public function isReEnable(): bool
     {
-        return in_array(
-            $this->statusPresenter->getEffectiveStatus($this->getProposal()),
-            [ProposalInterface::STATUS_ENABLED, ProposalInterface::STATUS_ACCEPTED],
-            true
-        );
+        return $this->statusPresenter->getEffectiveStatus($this->getProposal())
+            === ProposalInterface::STATUS_ACCEPTED;
     }
 
     /**
@@ -236,8 +259,8 @@ class ProposalView implements ArgumentInterface
     public function getEnableDescription(): Phrase
     {
         return $this->isReEnable()
-            ? __('This proposal is already active for your account. Switching makes it your active '
-                . 'cart again with the negotiated prices above.')
+            ? __('You have already accepted this proposal. Switching makes it your active cart '
+                . 'again with the negotiated prices above.')
             : __('Enabling this proposal makes it your active cart with the negotiated prices above.');
     }
 

@@ -3,12 +3,14 @@ id: 007-status-labels-and-switch-ux
 unit: 007-proposal-frontend-hyva
 intent: 001-immutable-quote-system
 story_type: frontend-hyva
-status: planned
+status: complete
 priority: must
-created: 2026-07-13T15:03:02Z
+created: '2026-07-13T15:03:02Z'
 assigned_bolt: 021-proposal-frontend-hyva
-implemented: false
-depends_on: [005-locked-cart-ux-defects, 006-cart-lock-status-and-configure-guard]
+implemented: true
+depends_on:
+  - 005-locked-cart-ux-defects
+  - 006-cart-lock-status-and-configure-guard
 ---
 
 # Story: 007-status-labels-and-switch-ux

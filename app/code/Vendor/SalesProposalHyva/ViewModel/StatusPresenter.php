@@ -138,4 +138,27 @@ class StatusPresenter implements ArgumentInterface
             IntlDateFormatter::SHORT
         );
     }
+
+    /**
+     * The moment the customer accepted the terms, in the store timezone — the line the switch form
+     * shows INSTEAD of a second checkbox (revision 2: switching carts is not a fresh acceptance).
+     *
+     * @param ProposalInterface $proposal
+     * @return string|null Null before first acceptance.
+     */
+    public function getFormattedTermsAcceptedAt(ProposalInterface $proposal): ?string
+    {
+        $acceptedAt = $proposal->getTermsAcceptedAt();
+        if ($acceptedAt === null || $acceptedAt === '') {
+            return null;
+        }
+
+        $utc = new \DateTime($acceptedAt, new \DateTimeZone('UTC'));
+
+        return $this->timezone->formatDateTime(
+            $utc,
+            IntlDateFormatter::MEDIUM,
+            IntlDateFormatter::SHORT
+        );
+    }
 }

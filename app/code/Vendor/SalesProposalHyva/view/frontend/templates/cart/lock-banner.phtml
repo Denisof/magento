@@ -67,4 +67,18 @@ if (!$viewModel->isLocked()) {
             <?= $escaper->escapeHtml(__('View proposal')) ?>
         </a>
     </span>
+    <?php // The way OUT of the locked cart (FR-17): parks the proposal (it stays accepted and
+          // re-enable-able) and brings the customer's previous ordinary cart back. Enforcement and
+          // the status gate live in ProposalManagementInterface::disable(); this is one POST. ?>
+    <form method="post"
+          class="basis-full sm:basis-auto sm:ml-auto"
+          action="<?= $escaper->escapeUrl($block->getUrl('salesproposal/proposal/disable')) ?>">
+        <?= $block->getBlockHtml('formkey') ?>
+        <input type="hidden"
+               name="proposal_id"
+               value="<?= $escaper->escapeHtmlAttr((string) (int) $viewModel->getProposalId()) ?>"/>
+        <button type="submit" class="btn btn-secondary whitespace-nowrap">
+            <?= $escaper->escapeHtml(__('Resume normal shopping')) ?>
+        </button>
+    </form>
 </div>

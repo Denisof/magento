@@ -3,14 +3,21 @@ id: 021-proposal-frontend-hyva
 unit: 007-proposal-frontend-hyva
 intent: 001-immutable-quote-system
 type: simple-construction-bolt
-status: planned
+status: complete
 stories:
   - 007-status-labels-and-switch-ux
 created: '2026-07-13T15:03:02Z'
-started: null
-completed: null
+started: '2026-07-13T20:55:00Z'
+completed: '2026-07-13T21:07:15Z'
 current_stage: null
-stages_completed: []
+stages_completed:
+  - name: plan
+    completed: '2026-07-13T20:58:00Z'
+    artifact: none — one-story bolt executed from the story + bolt-019 design; no separate plan file
+  - name: implement
+    completed: '2026-07-13T21:15:00Z'
+    artifact: Disable controller, ProposalView final gating + terms date, enable-form variants, banner resume buttons, sections.xml, Tailwind safelist + CSS rebuild
+test_debt: TEST STAGE SKIPPED BY USER 2026-07-13 — live browser verification + Disable controller tests owed; see test-report.md
 requires_bolts:
   - 020-proposal-management-api
   - 017-proposal-frontend-hyva

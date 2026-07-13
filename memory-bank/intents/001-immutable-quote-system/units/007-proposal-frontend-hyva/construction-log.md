@@ -85,3 +85,14 @@ installing the container's missing `@parcel/watcher` binary and running the them
 Also found and fixed: `<referenceBlock template="...">` silently doesn't apply to the vendor
 `cart-drawer` block in this Magento/Hyvä version (confirmed via a literal marker-string test); the
 `<action method="setTemplate">` form works and is now used, with a comment warning against reverting it.
+
+- **2026-07-13T21:15:00Z**: 021-proposal-frontend-hyva implement complete — final split-lifecycle
+  storefront: enabled proposals show a "Resume normal shopping" card (new CSRF Disable controller,
+  ≤3-line delegation), accepted proposals show the switch form with "Terms accepted on {date}"
+  instead of a checkbox, both lock banners (cart + standalone checkout) gained the resume button,
+  sections.xml invalidates cart/lock on disable, sky badge classes safelisted and CSS rebuilt.
+  Regression gates: 58/58 + 501/501 unit, PHPCS clean.
+- **2026-07-13T21:20:00Z**: ⚠️ TEST STAGE SKIPPED BY USER DECISION ("go on with bolts without
+  tests, log that is skipped to get back later"). Debt in
+  memory-bank/bolts/021-proposal-frontend-hyva/test-report.md — most important: LIVE BROWSER
+  verification (bolt-017 lesson) and Disable controller integration tests.

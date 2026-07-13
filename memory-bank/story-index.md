@@ -3,8 +3,8 @@
 ## Overview
 - **Total stories**: 46
 - **Generated**: 0
-- **Completed**: 43
-- **Planned**: 2 + 1 deferred (revision 2 — bolts 018/019 complete; 020, 021 remain)
+- **Completed**: 45 (2 of them with test debt — bolts 020/021 shipped without their test stages by user decision)
+- **Deferred**: 1 (012-status-rename-migration)
 - **Last updated**: 2026-07-13T15:03:02Z (revision 2 stories appended)
 
 ---
@@ -36,7 +36,7 @@
 - [x] **004-sales-plane-rest-routes** (api): webapi.xml + acl.xml sales plane - Must - ✅ COMPLETE → bolt 005-proposal-management-api
 - [x] **005-customer-mine-endpoints** (api): /mine + ownership validation - Must - ✅ COMPLETE → bolt 005-proposal-management-api
 - [x] **006-enable-endpoint-delegation** (api): POST /mine/:id/enable → materializer - Must - ✅ COMPLETE → bolt 009-proposal-management-api
-- [ ] **007-disable-endpoint-and-terms-gating** (api): POST /mine/:id/disable + status-conditional accept_terms - Must - ⏳ PLANNED → bolt 020-proposal-management-api *(revision 2)*
+- [x] **007-disable-endpoint-and-terms-gating** (api): POST /mine/:id/disable + status-conditional accept_terms - Must - ✅ COMPLETE → bolt 020-proposal-management-api *(revision 2; ⚠️ API tests skipped by user — debt in bolt 020 test-report)*
 
 #### Unit 003-checkout-materialization (orders) — 7 stories
 
@@ -78,17 +78,18 @@
 - [x] **004-locked-cart-ux** (frontend-hyva): Disabled controls + banner + badge - Should - ✅ COMPLETE → bolt 014-proposal-frontend-hyva
 - [x] **005-locked-cart-ux-defects** (frontend-hyva): Fix Hyvä control disabling, checkout-page coverage, activated re-enable - Must - ✅ COMPLETE → bolt 016-proposal-frontend-hyva *(replan: defects found in bolt 014's shipped UX)*
 - [x] **006-cart-lock-status-and-configure-guard** (frontend-hyva): Fix CartLockStatus quote resolution, neutralize Edit anchor, add GuardCartConfigure, rebuild Tailwind CSS - Must - ✅ COMPLETE → bolt 017-proposal-frontend-hyva *(replan: defects found live-verifying bolt 016)*
-- [ ] **007-status-labels-and-switch-ux** (frontend-hyva): "In your cart"/"Accepted" badges, switch form w/o T&C re-prompt, "Resume normal shopping" - Must - ⏳ PLANNED → bolt 021-proposal-frontend-hyva *(revision 2)*
+- [x] **007-status-labels-and-switch-ux** (frontend-hyva): "In your cart"/"Accepted" badges, switch form w/o T&C re-prompt, "Resume normal shopping" - Must - ✅ COMPLETE → bolt 021-proposal-frontend-hyva *(revision 2; ⚠️ live verification + controller tests skipped by user — debt in bolt 021 test-report)*
 
 ---
 
 ## Stories by Status
 
-- **Planned**: 2 (revision 2 → bolts 020, 021)
+- **Planned**: 0
 - **Deferred**: 1 (012-status-rename-migration — no data migration wanted now)
+- **Test debt**: 2 (stories 007/api and 007/frontend-hyva — shipped without test stages, user decision 2026-07-13; see bolt 020/021 test-reports)
 - **Generated**: 0
 - **In Progress**: 0
-- **Completed**: 43
+- **Completed**: 45
 
 ## Stories by Priority
 

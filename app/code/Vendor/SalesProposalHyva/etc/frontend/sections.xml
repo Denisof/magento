@@ -10,4 +10,9 @@
         <section name="cart"/>
         <section name="salesproposal-lock"/>
     </action>
+    <!-- Disabling swaps the active cart back and lifts the storefront lock state (FR-17). -->
+    <action name="salesproposal/proposal/disable">
+        <section name="cart"/>
+        <section name="salesproposal-lock"/>
+    </action>
 </config>
