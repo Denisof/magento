@@ -3,15 +3,15 @@ id: 013-proposal-frontend-hyva
 unit: 007-proposal-frontend-hyva
 intent: 001-immutable-quote-system
 type: simple-construction-bolt
-status: in-progress
+status: complete
 stories:
   - 001-hyva-module-skeleton
   - 002-my-proposals-account-section
 created: 2026-07-11T20:45:00Z
 started: 2026-07-12T23:00:00Z
-completed: null
-current_stage: design
-stages_completed: []
+completed: 2026-07-13T10:45:00Z
+current_stage: null
+stages_completed: [plan, implement, test]
 
 requires_bolts:
   - 005-proposal-management-api
@@ -68,9 +68,9 @@ detail view with locked indicators — ViewModels only, escaped output, CSP-comp
 
 ## Stages
 
-- [ ] **1. Plan**: Pending → implementation-plan.md
-- [ ] **2. Implement**: Pending → app/code/Vendor/SalesProposalHyva
-- [ ] **3. Test**: Pending → template review + rendering checks
+- [x] **1. Plan**: Complete → implementation-plan.md
+- [x] **2. Implement**: Complete → app/code/Vendor/SalesProposalHyva
+- [x] **3. Test**: Complete → test-report.md (28 unit / 6 integration, phpcs clean)
 
 ## Dependencies
 
@@ -82,9 +82,9 @@ detail view with locked indicators — ViewModels only, escaped output, CSP-comp
 
 ## Success Criteria
 
-- [ ] Tailwind classes compile (tailwind-source.css + hyva_config_generate_before
+- [x] Tailwind classes compile (tailwind-source.css + hyva_config_generate_before
   observer registered — mandatory for frontend-hyva stories)
-- [ ] Account section renders both proposal states; all output via $escaper
+- [x] Account section renders both proposal states; all output via $escaper
 
 ## Notes
 

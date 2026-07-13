@@ -3,11 +3,11 @@ id: 001-hyva-module-skeleton
 unit: 007-proposal-frontend-hyva
 intent: 001-immutable-quote-system
 story_type: frontend-hyva
-status: ready
+status: complete
 priority: should
 created: 2026-07-11T20:40:00Z
 assigned_bolt: 013-proposal-frontend-hyva
-implemented: false
+implemented: true
 depends_on: []
 ---
 
