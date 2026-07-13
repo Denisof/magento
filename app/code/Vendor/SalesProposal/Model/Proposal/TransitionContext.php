@@ -87,6 +87,20 @@ final class TransitionContext
     }
 
     /**
+     * The same actor, carrying additional transition facts.
+     *
+     * Immutability preserved: a new context is returned; later keys win on collision. This is how the
+     * materializer builds the auto-demotion context from the actor it already resolved — the customer
+     * whose enable caused the demotion is the actor of BOTH transitions.
+     *
+     * @param array<string, mixed> $metadata
+     */
+    public function withMetadata(array $metadata): self
+    {
+        return new self($this->actorType, $this->actorId, array_merge($this->metadata, $metadata));
+    }
+
+    /**
      * Get the actor type, one of the ACTOR_* constants.
      */
     public function getActorType(): string

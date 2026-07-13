@@ -22,6 +22,7 @@ use Vendor\SalesProposal\Model\Materializer\TotalVerifier;
 use Vendor\SalesProposal\Model\Proposal\StateMachine;
 use Vendor\SalesProposal\Model\Proposal\TransitionContext;
 use Vendor\SalesProposal\Model\ProposalRepository;
+use Vendor\SalesProposal\Model\ResourceModel\Proposal as ProposalResource;
 use Vendor\SalesProposalApi\Api\Data\ProposalInterface;
 use Vendor\SalesProposalApi\Api\Exception\InvalidTransitionException;
 use Vendor\SalesProposalApi\Api\Exception\ProposalValidationException;
@@ -111,6 +112,30 @@ class ProposalMaterializerTest extends TestCase
      */
     private ?string $transitionTarget = null;
 
+    /**
+     * What the locking read answers: the customer's currently enabled proposal id, or null.
+     */
+    private ?int $enabledIdForUpdate = null;
+
+    /**
+     * Additional proposals the repository stub can serve, keyed by id (the demotion target).
+     *
+     * @var array<int, ProposalInterface>
+     */
+    private array $otherProposals = [];
+
+    /**
+     * Every transition the machine stub recorded: [proposal id, target, context].
+     *
+     * @var array<int, array{int, string, TransitionContext}>
+     */
+    private array $transitions = [];
+
+    /**
+     * @var ProposalResource&MockObject
+     */
+    private ProposalResource $proposalResource;
+
     private ProposalMaterializer $materializer;
 
     protected function setUp(): void
@@ -138,9 +163,24 @@ class ProposalMaterializerTest extends TestCase
         $this->proposal->method('getCustomerId')->willReturn(self::CUSTOMER_ID);
         $this->proposal->method('getStatus')->willReturnCallback(fn (): string => $this->proposalStatus);
         $this->proposal->method('getMaterializedQuoteId')->willReturnCallback(fn (): ?int => $this->linkedQuoteId);
-        $this->proposalRepository->method('get')->with(self::PROPOSAL_ID)->willReturn($this->proposal);
+        $this->proposalRepository->method('get')->willReturnCallback(
+            function (int $id): ProposalInterface {
+                if ($id === self::PROPOSAL_ID) {
+                    return $this->proposal;
+                }
+                if (isset($this->otherProposals[$id])) {
+                    return $this->otherProposals[$id];
+                }
+
+                throw new NoSuchEntityException(__('no proposal %1', $id));
+            }
+        );
 
         $this->recordOrder();
+
+        $this->proposalResource = $this->createMock(ProposalResource::class);
+        $this->proposalResource->method('getEnabledIdForUpdate')
+            ->willReturnCallback(fn (): ?int => $this->enabledIdForUpdate);
 
         $this->materializer = new ProposalMaterializer(
             $this->proposalRepository,
@@ -152,6 +192,7 @@ class ProposalMaterializerTest extends TestCase
             $resourceConnection,
             $this->cartSwitcher,
             $this->cartRepository,
+            $this->proposalResource,
             $this->createMock(LoggerInterface::class)
         );
     }
@@ -169,7 +210,17 @@ class ProposalMaterializerTest extends TestCase
 
         self::assertSame($this->quote, $result);
         self::assertSame(
-            ['preflight', 'begin', 'build', 'save', 'verify', 'persist-quote', 'transition', 'commit'],
+            [
+                'preflight',
+                'begin',
+                'build',
+                'save',
+                'verify',
+                'persist-quote',
+                'transition:42:enabled',
+                'transition',
+                'commit',
+            ],
             $this->calls,
             'The verified fee-inclusive totals are persisted before the transition, inside the transaction.'
         );
@@ -412,14 +463,88 @@ class ProposalMaterializerTest extends TestCase
                 $this->calls[] = 'persist-quote';
             });
         $this->stateMachine->method('transition')
-            ->willReturnCallback(function (ProposalInterface $p, string $target): ProposalInterface {
-                $this->calls[] = 'transition';
-                $this->transitionTarget = $target;
-                return $this->proposal;
-            });
+            ->willReturnCallback(
+                function (ProposalInterface $p, string $target, TransitionContext $context): ProposalInterface {
+                    $this->calls[] = 'transition:' . (int)$p->getEntityId() . ':' . $target;
+                    $this->calls[] = 'transition';
+                    $this->transitionTarget = $target;
+                    $this->transitions[] = [(int)$p->getEntityId(), $target, $context];
+                    return $this->proposal;
+                }
+            );
         $this->connection->method('commit')
             ->willReturnCallback(function (): void {
                 $this->calls[] = 'commit';
             });
+    }
+
+    /**
+     * Re-enable (revision 2): an accepted proposal's switch-back now ENDS in the real
+     * accepted -> enabled transition, inside one transaction with the cart move — no rebuild, no
+     * verification, but no longer status-silent either.
+     */
+    public function testReEnableOfAnAcceptedProposalSwitchesAndTransitions(): void
+    {
+        $this->proposalStatus = ProposalInterface::STATUS_ACCEPTED;
+        $this->linkedQuoteId = self::OLD_QUOTE_ID;
+        $kept = $this->createMock(Quote::class);
+        $kept->method('getId')->willReturn(self::OLD_QUOTE_ID);
+        $this->cartRepository->method('get')->with(self::OLD_QUOTE_ID)->willReturn($kept);
+
+        $switched = [];
+        $this->cartSwitcher->method('switchTo')->willReturnCallback(
+            function (Quote $quote, int $customerId) use (&$switched): void {
+                $switched[] = [(int)$quote->getId(), $customerId];
+                $this->calls[] = 'switch';
+            }
+        );
+        $this->quoteBuilder->expects(self::never())->method('buildFor');
+        $this->totalVerifier->expects(self::never())->method('verify');
+
+        $this->materializer->materialize(self::PROPOSAL_ID);
+
+        self::assertSame([[self::OLD_QUOTE_ID, self::CUSTOMER_ID]], $switched);
+        self::assertContains('begin', $this->calls);
+        self::assertContains('commit', $this->calls);
+        self::assertLessThan(
+            array_search('transition', $this->calls, true),
+            array_search('switch', $this->calls, true),
+            'The cart switch happens before the transition, both inside the transaction.'
+        );
+        self::assertSame(ProposalInterface::STATUS_ENABLED, $this->transitionTarget);
+    }
+
+    /**
+     * The single-enabled invariant (revision 2): any enable demotes the customer's other enabled
+     * proposal FIRST, inside the same transaction, with the auto-demotion facts on the context —
+     * and the demotion target is found through the LOCKING read.
+     */
+    public function testEnableDemotesTheOtherEnabledProposalFirst(): void
+    {
+        $other = $this->createMock(ProposalInterface::class);
+        $other->method('getEntityId')->willReturn(77);
+        $other->method('getStatus')->willReturn(ProposalInterface::STATUS_ENABLED);
+        $this->otherProposals[77] = $other;
+        $this->enabledIdForUpdate = 77;
+
+        $this->materializer->materialize(self::PROPOSAL_ID);
+
+        self::assertCount(2, $this->transitions, 'Demotion plus enablement: exactly two transitions.');
+
+        [$demotedId, $demotedTarget, $demotedContext] = $this->transitions[0];
+        self::assertSame(77, $demotedId);
+        self::assertSame(ProposalInterface::STATUS_ACCEPTED, $demotedTarget);
+        self::assertTrue($demotedContext->isAutoDemoted());
+        self::assertSame(self::PROPOSAL_ID, $demotedContext->getSupersededByProposalId());
+
+        [$enabledId, $enabledTarget] = $this->transitions[1];
+        self::assertSame(self::PROPOSAL_ID, $enabledId);
+        self::assertSame(ProposalInterface::STATUS_ENABLED, $enabledTarget);
+
+        self::assertLessThan(
+            array_search('transition:77:accepted', $this->calls, true),
+            array_search('begin', $this->calls, true),
+            'The demotion happens inside the transaction, never before it opens.'
+        );
     }
 }

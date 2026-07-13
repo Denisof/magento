@@ -12,7 +12,9 @@ use Psr\Log\LoggerInterface;
 use Vendor\SalesProposal\Model\Actor\ActorResolver;
 use Vendor\SalesProposal\Model\ErrorCode;
 use Vendor\SalesProposal\Model\Proposal\StateMachine;
+use Vendor\SalesProposal\Model\Proposal\TransitionContext;
 use Vendor\SalesProposal\Model\ProposalRepository;
+use Vendor\SalesProposal\Model\ResourceModel\Proposal as ProposalResource;
 use Vendor\SalesProposalApi\Api\Data\ProposalInterface;
 use Vendor\SalesProposalApi\Api\Exception\InvalidTransitionException;
 use Vendor\SalesProposalApi\Api\Exception\ProposalValidationException;
@@ -28,14 +30,16 @@ use Vendor\SalesProposalApi\Api\ProposalRepositoryInterface;
  * live in single-purpose collaborators, so each has one reason to change and this class reads like the
  * sequence it enforces. Its own responsibility is the ORDER and the TRANSACTION.
  *
- * Re-enable (bolt 008, ADR-008): calling materialize() on an ACTIVATED proposal is not an error, it is
- * idempotent convergence. When the materialized cart still exists it is simply switched back to being
- * the customer's active cart — no rebuild, no verification, no state-machine call and no duplicate
- * activation event, because nothing about the aggregate changed. When Magento's own quote cleanup has
- * deleted the cart (CleanExpiredQuotes — ADR-013 says this flow may never assume the cart is there),
- * a fresh quote is re-materialized, relinked and re-verified, still without a transition. Expiry is
- * deliberately NOT re-checked on either path: ExpiryChecker decides expiry only for open proposals
- * (ADR-009) — an accepted offer does not lapse out of its own cart.
+ * Three paths by stored status (revision 2). ENABLED: idempotent convergence (ADR-008) — the proposal
+ * already is the customer's cart; degenerate states (inactive or vanished cart) are converged without
+ * a transition or an event. ACCEPTED: a re-enable — the bolt-008 cart mechanics (switch back, or
+ * re-materialize when CleanExpiredQuotes deleted the cart, ADR-013) now END in the real
+ * accepted -> enabled transition, dispatching salesproposal_enabled with source `accepted`. OPEN: the
+ * first enablement, full preflight and negotiated-total proof. Both enabling paths demote the
+ * customer's other enabled proposal FIRST, inside the same transaction, behind a locking read — a
+ * customer has at most one enabled proposal, even under concurrent enables. Expiry is deliberately
+ * NOT re-checked on re-enable: the machine's gate is pinned to open -> enabled (ADR-009) — an
+ * accepted offer does not lapse out of its own cart.
  *
  * The pre-flight runs OUTSIDE any transaction so a refusal leaves zero trace. Everything else — the
  * deactivate-kept, the build, the linkage, the verification and the status write — runs inside one
@@ -75,6 +79,7 @@ class ProposalMaterializer implements MaterializerInterface
         private ResourceConnection $resourceConnection,
         private CartSwitcher $cartSwitcher,
         private CartRepositoryInterface $cartRepository,
+        private ProposalResource $proposalResource,
         private LoggerInterface $logger
     ) {
     }
@@ -86,42 +91,153 @@ class ProposalMaterializer implements MaterializerInterface
     {
         $proposal = $this->proposalRepository->get($proposalId);
 
-        // Revision-2 interim (ADR-015 amendment, substitution rule): the old single `activated`
-        // status covered both post-acceptance states, so BOTH converge here for now — bolt 019
-        // replaces this wrapping with the real accepted -> enabled transition.
-        $postAcceptance = [ProposalInterface::STATUS_ENABLED, ProposalInterface::STATUS_ACCEPTED];
-        if (in_array($proposal->getStatus(), $postAcceptance, true)) {
-            $quote = $this->loadMaterializedQuote($proposal);
+        // Three honest paths (revision 2). `enabled` is the idempotent no-op: the proposal already IS
+        // the customer's cart, so nothing transitions and no event fires — the answer is converged,
+        // not re-made (ADR-008). `accepted` is a re-enable: a real accepted -> enabled transition
+        // wrapping the bolt-008 cart mechanics. Anything else is a first enablement, gated by the
+        // full preflight.
+        return match ($proposal->getStatus()) {
+            ProposalInterface::STATUS_ENABLED => $this->convergeEnabled($proposal),
+            ProposalInterface::STATUS_ACCEPTED => $this->reEnable($proposal),
+            default => $this->enableFirstTime($proposal),
+        };
+    }
 
-            return $quote !== null
-                ? $this->switchBack($proposal, $quote)
-                : $this->rematerialize($proposal);
-        }
-
+    /**
+     * First enablement: open -> enabled, with the full preflight and the negotiated-total proof.
+     *
+     * The demotion of the customer's other enabled proposal happens FIRST, inside the same
+     * transaction: a rollback restores it to enabled, so the single-enabled invariant can never be
+     * violated by a half-done enable — and never left half-true by one either.
+     */
+    private function enableFirstTime(ProposalInterface $proposal): CartInterface
+    {
         $this->preflight->assertCanMaterialize($proposal);
+        $actor = $this->actorResolver->resolve();
 
         $connection = $this->resourceConnection->getConnection();
         $connection->beginTransaction();
+        $demoted = null;
         try {
+            $demoted = $this->demoteCurrentlyEnabled($proposal, $actor);
             $quote = $this->quoteBuilder->buildFor($proposal);
             $proposal->setMaterializedQuoteId((int)$quote->getId());
             $this->proposalRepository->save($proposal);
             $this->totalVerifier->verify($quote, $proposal);
             $this->persistVerifiedTotals($quote);
-            $this->stateMachine->transition(
-                $proposal,
-                ProposalInterface::STATUS_ENABLED,
-                $this->actorResolver->resolve()
-            );
+            $this->stateMachine->transition($proposal, ProposalInterface::STATUS_ENABLED, $actor);
             $connection->commit();
         } catch (\Throwable $e) {
             $connection->rollBack();
-            $this->onRollback($proposal, $e, null);
+            $this->onRollback($proposal, $e, null, $demoted);
 
             throw $this->asDomainException($e);
         }
 
         return $quote;
+    }
+
+    /**
+     * Re-enable: accepted -> enabled — the bolt-008 cart mechanics, now ending in a real transition.
+     *
+     * When the kept cart still exists it is switched back; when Magento's quote cleanup has deleted
+     * it, a fresh quote is re-materialized, relinked and re-verified (ADR-013). Either way the
+     * operation is one transaction: demotion of the other enabled proposal, the cart move, and the
+     * accepted -> enabled transition (salesproposal_enabled, source accepted) commit or roll back
+     * together. Expiry is deliberately not re-checked: the machine's gate is pinned to open -> enabled
+     * (ADR-009) — an accepted offer does not lapse out of its own cart. Terms are not touched: the
+     * acceptance was recorded once, at first enablement.
+     */
+    private function reEnable(ProposalInterface $proposal): CartInterface
+    {
+        $actor = $this->actorResolver->resolve();
+        $originalQuoteId = $proposal->getMaterializedQuoteId();
+
+        $connection = $this->resourceConnection->getConnection();
+        $connection->beginTransaction();
+        $demoted = null;
+        try {
+            $demoted = $this->demoteCurrentlyEnabled($proposal, $actor);
+
+            $quote = $this->loadMaterializedQuote($proposal);
+            if ($quote !== null) {
+                $this->cartSwitcher->switchTo($quote, $proposal->getCustomerId());
+            } else {
+                $this->preflight->assertCanRematerialize($proposal);
+                $quote = $this->quoteBuilder->buildFor($proposal);
+                $proposal->setMaterializedQuoteId((int)$quote->getId());
+                $this->proposalRepository->save($proposal);
+                $this->totalVerifier->verify($quote, $proposal);
+                $this->persistVerifiedTotals($quote);
+            }
+
+            $this->stateMachine->transition($proposal, ProposalInterface::STATUS_ENABLED, $actor);
+            $connection->commit();
+        } catch (\Throwable $e) {
+            $connection->rollBack();
+            $this->onRollback($proposal, $e, $originalQuoteId, $demoted);
+
+            throw $this->asDomainException($e);
+        }
+
+        $this->logger->info(
+            'Sales proposal re-enabled',
+            [
+                'proposal_id' => (int)$proposal->getEntityId(),
+                'quote_id' => (int)$quote->getId(),
+                'rebuilt' => $originalQuoteId !== (int)$quote->getId(),
+            ]
+        );
+
+        return $quote;
+    }
+
+    /**
+     * Already enabled: converge on the current cart without a transition or an event (ADR-008).
+     *
+     * The overwhelmingly common case is a pure read — the materialized cart exists and is active.
+     * The two degenerate cases are converged rather than trusted: an inactive-but-alive cart is
+     * switched back, and a vanished cart is re-materialized without a status write, exactly the
+     * bolt-008 behavior this path inherits.
+     */
+    private function convergeEnabled(ProposalInterface $proposal): CartInterface
+    {
+        $quote = $this->loadMaterializedQuote($proposal);
+
+        return $quote !== null
+            ? $this->switchBack($proposal, $quote)
+            : $this->rematerialize($proposal);
+    }
+
+    /**
+     * Demote the customer's other enabled proposal to accepted, and say who displaced it.
+     *
+     * The locking read (FOR UPDATE, resource layer) is what serializes two concurrent enables: the
+     * loser blocks here until the winner commits, then sees the committed truth. Must run inside the
+     * caller's transaction. Returns the demoted proposal so a rollback can purge its identity-map
+     * entry, or null when the customer had no enabled proposal (or it is the one being converged —
+     * impossible for the callers by construction, guarded anyway).
+     */
+    private function demoteCurrentlyEnabled(
+        ProposalInterface $enabling,
+        TransitionContext $actor
+    ): ?ProposalInterface {
+        $enabledId = $this->proposalResource->getEnabledIdForUpdate($enabling->getCustomerId());
+        if ($enabledId === null || $enabledId === (int)$enabling->getEntityId()) {
+            return null;
+        }
+
+        $demoted = $this->proposalRepository->get($enabledId);
+        $this->stateMachine->transition(
+            $demoted,
+            ProposalInterface::STATUS_ACCEPTED,
+            $actor->withMetadata([
+                TransitionContext::META_AUTO_DEMOTED => true,
+                TransitionContext::META_SUPERSEDED_BY_PROPOSAL_ID => (int)$enabling->getEntityId(),
+            ])
+        );
+
+        return $demoted;
     }
 
     /**
@@ -247,11 +363,17 @@ class ProposalMaterializer implements MaterializerInterface
      * rollback, exactly what ADR-005 prevents. The linkage is restored to its exact pre-attempt value
      * ($restoreQuoteId — null on first activation, the old dangling id on a failed re-materialization)
      * so memory and database agree in both paths; invalidate() closes the private map key the object
-     * cannot reach. The operational failure is logged; the audit trail is untouched, because nothing
-     * was enabled.
+     * cannot reach. A demoted proposal is purged the same way (revision 2): the rollback restored its
+     * row to enabled, but its map entry still claims accepted — memory must not report a demotion
+     * that did not happen. The operational failure is logged; the audit trail is untouched, because
+     * nothing was enabled.
      */
-    private function onRollback(ProposalInterface $proposal, \Throwable $cause, ?int $restoreQuoteId): void
-    {
+    private function onRollback(
+        ProposalInterface $proposal,
+        \Throwable $cause,
+        ?int $restoreQuoteId,
+        ?ProposalInterface $demoted = null
+    ): void {
         $quoteId = $proposal->getMaterializedQuoteId();
         $proposal->setMaterializedQuoteId($restoreQuoteId);
 
@@ -261,6 +383,11 @@ class ProposalMaterializer implements MaterializerInterface
             && $this->proposalRepository instanceof ProposalRepository
         ) {
             $this->proposalRepository->invalidate($quoteId);
+        }
+
+        $demotedQuoteId = $demoted?->getMaterializedQuoteId();
+        if ($demotedQuoteId !== null && $this->proposalRepository instanceof ProposalRepository) {
+            $this->proposalRepository->invalidate($demotedQuoteId);
         }
 
         $this->logger->warning(
