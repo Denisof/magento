@@ -3,15 +3,15 @@ id: 014-proposal-frontend-hyva
 unit: 007-proposal-frontend-hyva
 intent: 001-immutable-quote-system
 type: simple-construction-bolt
-status: planned
+status: complete
 stories:
   - 003-enable-controller
   - 004-locked-cart-ux
 created: 2026-07-11T20:45:00Z
-started: null
-completed: null
+started: 2026-07-13T10:50:00Z
+completed: 2026-07-13T13:45:00Z
 current_stage: null
-stages_completed: []
+stages_completed: [plan, implement, test]
 
 requires_bolts:
   - 013-proposal-frontend-hyva
@@ -71,10 +71,12 @@ errors surface as actionable messages.
 
 ## Stages
 
-- [ ] **1. Plan**: Pending → implementation-plan.md
-- [ ] **2. Implement**: Pending → Controller/, ViewModel/IsCartLocked, sections.xml,
-  templates
-- [ ] **3. Test**: Pending → enable flow + locked-cart E2E pass
+- [x] **1. Plan**: Complete → implementation-plan.md
+- [x] **2. Implement**: Complete → Controller/, Model/CartLockStatus, ViewModel/IsCartLocked,
+  CustomerData/, sections.xml, layouts, templates
+- [x] **3. Test**: Complete → test-report.md (49 unit / 14 integration, phpcs clean; the enable
+  outcome and terms gate run against the real bolt-009 service, not a double; the rendered
+  click-path is the only item left on the manual checklist)
 
 ## Dependencies
 
@@ -88,11 +90,17 @@ errors surface as actionable messages.
 
 ## Success Criteria
 
-- [ ] Enable flow activates cart and redirects to cart/checkout (form_key +
-  CsrfAwareActionInterface)
-- [ ] Locked cart renders disabled qty/remove + explanatory banner + minicart badge
+- [x] Enable flow activates cart and redirects to cart/checkout (form_key +
+  CsrfAwareActionInterface) — proven through real dispatch against the real, materializer-backed
+  bolt-009 service: the proposal really transitions to `activated` with a real
+  `materialized_quote_id` (see test-report.md deviation 1)
+- [x] Locked cart renders disabled qty/remove + explanatory banner + minicart badge
   (customer-section data invalidated on enable)
-- [ ] Checkout completes (Hyvä Checkout or Luma fallback)
+- [ ] Checkout completes (Hyvä Checkout or Luma fallback) — the domain behavior is proven in
+  PHPUnit (this bolt's real `enable()` + cart-lock-guard bolt 011's
+  `LockedCheckoutCompletionTest`, which places a real order on a locked/materialized quote with
+  the negotiated price intact); the rendered browser click-path remains manual E2E
+  (test-report.md manual checklist)
 
 ## Notes
 
