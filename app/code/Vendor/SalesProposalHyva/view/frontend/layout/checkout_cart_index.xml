@@ -1,0 +1,22 @@
+<?xml version="1.0"?>
+<page xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/page_configuration.xsd">
+    <body>
+        <!--
+            The lock banner mounts directly above the cart items (the theme's form_before seam).
+            The cart page is already uncacheable through checkout.cart; cacheable="false" is set
+            explicitly anyway so the customer-specific lock state can never enter FPC (bolt-013
+            ADR-candidate B).
+        -->
+        <referenceContainer name="checkout.cart.form.before">
+            <block class="Magento\Framework\View\Element\Template"
+                   name="salesproposal.cart.lock.banner"
+                   template="Vendor_SalesProposalHyva::cart/lock-banner.phtml"
+                   cacheable="false">
+                <arguments>
+                    <argument name="view_model" xsi:type="object">Vendor\SalesProposalHyva\ViewModel\IsCartLocked</argument>
+                </arguments>
+            </block>
+        </referenceContainer>
+    </body>
+</page>

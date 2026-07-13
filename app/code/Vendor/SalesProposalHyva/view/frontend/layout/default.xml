@@ -1,0 +1,17 @@
+<?xml version="1.0"?>
+<page xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/page_configuration.xsd">
+    <body>
+        <!--
+            Minicart lock badge, mounted next to the header action icons. The header is FPC-cached,
+            so this block stays cacheable and carries NO server-rendered lock state: the template is
+            an empty Alpine shell populated from the salesproposal-lock customer section
+            (private-content-loaded), which sections.xml invalidates on enable.
+        -->
+        <referenceContainer name="header-content.additional">
+            <block class="Magento\Framework\View\Element\Template"
+                   name="salesproposal.header.lock.badge"
+                   template="Vendor_SalesProposalHyva::header/lock-badge.phtml"/>
+        </referenceContainer>
+    </body>
+</page>

@@ -1,0 +1,13 @@
+<?xml version="1.0"?>
+<!--
+    Invalidate the cart and the proposal-lock sections when a proposal is enabled from the
+    storefront: the minicart badge (story 004) appears without a full reload, fed by the
+    salesproposal-lock section source registered in di.xml.
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Customer:etc/sections.xsd">
+    <action name="salesproposal/proposal/enable">
+        <section name="cart"/>
+        <section name="salesproposal-lock"/>
+    </action>
+</config>
