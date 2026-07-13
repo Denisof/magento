@@ -241,6 +241,7 @@
                 <item name="proposal-revoke" xsi:type="object">Vendor\SalesProposal\Model\Backpressure\ProposalLimitConfigManager</item>
                 <item name="proposal-read" xsi:type="object">Vendor\SalesProposal\Model\Backpressure\ProposalLimitConfigManager</item>
                 <item name="proposal-enable" xsi:type="object">Vendor\SalesProposal\Model\Backpressure\ProposalLimitConfigManager</item>
+                <item name="proposal-disable" xsi:type="object">Vendor\SalesProposal\Model\Backpressure\ProposalLimitConfigManager</item>
             </argument>
         </arguments>
     </type>

@@ -59,6 +59,15 @@ class ProposalLimitConfigManager implements LimitConfigManagerInterface
      */
     public const REQUEST_TYPE_ENABLE = 'proposal-enable';
 
+    /**
+     * typeId for the customer disable route (POST …/mine/:id/disable) — bolt 020, FR-17. Its own
+     * bucket for the same reason as enable: disable moves real carts (park + restore inside a
+     * transaction) and must not share a window with the cheap reads. Both wiring points are required
+     * — this constant in the extractor's map AND the di.xml composite item — or the route is
+     * silently unlimited (CP3 expert finding 9).
+     */
+    public const REQUEST_TYPE_DISABLE = 'proposal-disable';
+
     private const XML_PATH_ENABLED = 'sales_proposal/backpressure/enabled';
     private const XML_PATH_CUSTOMER_LIMIT = 'sales_proposal/backpressure/customer_limit';
     private const XML_PATH_ADMIN_LIMIT = 'sales_proposal/backpressure/admin_limit';

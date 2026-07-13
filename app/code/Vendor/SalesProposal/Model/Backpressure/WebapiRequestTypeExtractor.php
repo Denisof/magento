@@ -41,6 +41,7 @@ class WebapiRequestTypeExtractor implements BackpressureRequestTypeExtractorInte
             'removeItem' => ProposalLimitConfigManager::REQUEST_TYPE_ITEMS,
             'revoke' => ProposalLimitConfigManager::REQUEST_TYPE_REVOKE,
             'enable' => ProposalLimitConfigManager::REQUEST_TYPE_ENABLE,
+            'disable' => ProposalLimitConfigManager::REQUEST_TYPE_DISABLE,
         ],
         ProposalRepositoryInterface::class => [
             'get' => ProposalLimitConfigManager::REQUEST_TYPE_READ,

@@ -3,9 +3,9 @@ unit: 002-proposal-management-api
 intent: 001-immutable-quote-system
 unit_type: api
 phase: inception
-status: ready
-created: 2026-07-11T20:35:00Z
-updated: 2026-07-13T15:03:02Z
+status: complete
+created: '2026-07-11T20:35:00Z'
+updated: '2026-07-13T15:03:02Z'
 ---
 
 # Unit Brief: Proposal Management API

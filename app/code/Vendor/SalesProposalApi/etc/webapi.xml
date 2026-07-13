@@ -67,6 +67,19 @@
             <resource ref="self"/>
         </resources>
     </route>
+    <!--
+        Resuming normal shopping (bolt 020, FR-17): parks the enabled proposal (enabled -> accepted,
+        cart kept and still locked) and restores the customer's most recent ordinary kept cart, or a
+        fresh empty one. Disable on anything not enabled is a 409 `proposal_not_enabled` (ADR-011:
+        the request was fine, the world moved — re-read and retry). Ownership is validated in the
+        service, exactly like enable; no forced customerId for the same reason.
+    -->
+    <route url="/V1/sales-proposals/mine/:proposalId/disable" method="POST">
+        <service class="Vendor\SalesProposalApi\Api\ProposalManagementInterface" method="disable"/>
+        <resources>
+            <resource ref="self"/>
+        </resources>
+    </route>
 
     <!-- ==================== Sales plane: granular ACL ==================== -->
 

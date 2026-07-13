@@ -88,3 +88,14 @@ started: 2026-07-12T09:15:00Z
   Environment lessons recorded in ddd-03: the store answers from COMPILED DI (a changed
   constructor 500s until setup:di:compile), and schedule-mode indexers mean a fixture
   product is unsalable to MSI until its stock row is indexed.
+
+- **2026-07-13T21:00:00Z**: 020-proposal-management-api started (plan + implement only)
+- **2026-07-13T21:25:00Z**: 020 implement complete — POST /mine/:id/disable route (self plane),
+  proposal-disable Backpressure bucket wired at BOTH points (extractor map + di.xml composite),
+  API_DOCUMENTATION.md rewritten for the split lifecycle (enabled/accepted diagram, disable
+  endpoint, acceptTerms silent-ignore on re-enable, 409 proposal_not_enabled + disable_failed),
+  postman collection updated. Unit suite 501/501 + PHPCS clean as regression gates.
+- **2026-07-13T21:30:00Z**: ⚠️ TEST STAGE SKIPPED BY USER DECISION ("go on with bolts without
+  tests, log that is skipped to get back later"). Debt recorded in
+  memory-bank/bolts/020-proposal-management-api/test-report.md — DisableEndpointTest API suite
+  (happy/409-matrix/401/404/429 + enable silent-ignore case) owed before release.

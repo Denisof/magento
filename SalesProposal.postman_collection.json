@@ -1,0 +1,974 @@
+{
+  "info": {
+    "name": "Sales Proposal API",
+    "description": "REST API for the Sales Proposal (Immutable Quote) system.\n\nRun the two requests in `0. Authentication` first — they store the tokens in collection variables. The `1. Sales plane` folder then walks the full composition lifecycle (create → add items → open), capturing `proposal_id` and `item_id` automatically, and `2. Customer plane` accepts the offer and demonstrates the locked cart. `3. Error contract` shows the machine-readable error codes.\n\nSet `base_url`, credentials, and `customer_id` in the collection variables before starting.\n\nFull reference: API_DOCUMENTATION.md in the repository root.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "https://magento.test",
+      "type": "string"
+    },
+    {
+      "key": "admin_username",
+      "value": "admin",
+      "type": "string"
+    },
+    {
+      "key": "admin_password",
+      "value": "admin123",
+      "type": "string"
+    },
+    {
+      "key": "customer_email",
+      "value": "customer@example.com",
+      "type": "string"
+    },
+    {
+      "key": "customer_password",
+      "value": "Password123",
+      "type": "string"
+    },
+    {
+      "key": "customer_id",
+      "value": "1",
+      "type": "string"
+    },
+    {
+      "key": "store_id",
+      "value": "1",
+      "type": "string"
+    },
+    {
+      "key": "admin_token",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "customer_token",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "proposal_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "item_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "cart_id",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "0. Authentication",
+      "item": [
+        {
+          "name": "Get admin token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('admin_token', pm.response.json());"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/rest/V1/integration/admin/token",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "rest",
+                "V1",
+                "integration",
+                "admin",
+                "token"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{admin_username}}\",\n  \"password\": \"{{admin_password}}\"\n}"
+            },
+            "description": "Sales-plane authentication. The token is stored in {{admin_token}} and used by every request in folder 1."
+          }
+        },
+        {
+          "name": "Get customer token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('customer_token', pm.response.json());"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/rest/V1/integration/customer/token",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "rest",
+                "V1",
+                "integration",
+                "customer",
+                "token"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{customer_email}}\",\n  \"password\": \"{{customer_password}}\"\n}"
+            },
+            "description": "Customer-plane authentication. The token is stored in {{customer_token}} and used by every request in folder 2. Must belong to the customer referenced by {{customer_id}}."
+          }
+        }
+      ]
+    },
+    {
+      "name": "1. Sales plane (admin/integration token)",
+      "auth": {
+        "type": "bearer",
+        "bearer": [
+          {
+            "key": "token",
+            "value": "{{admin_token}}",
+            "type": "string"
+          }
+        ]
+      },
+      "item": [
+        {
+          "name": "Create proposal (draft)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const p = pm.response.json();",
+                  "pm.collectionVariables.set('proposal_id', p.entity_id);",
+                  "pm.test('status is draft', () => pm.expect(p.status).to.eql('draft'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/rest/V1/sales-proposals",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "rest",
+                "V1",
+                "sales-proposals"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"request\": {\n    \"name\": \"Q3 hardware offer\",\n    \"customer_id\": {{customer_id}},\n    \"store_id\": {{store_id}},\n    \"customer_reference\": \"PO-2026-0042\",\n    \"expires_at\": \"2026-12-31 00:00:00\",\n    \"fees\": [\n      { \"label\": \"Setup fee\", \"amount\": 50.0, \"tax_class_id\": 2 }\n    ]\n  }\n}"
+            },
+            "description": "ACL: Vendor_SalesProposal::create. Creates a draft proposal; the response entity_id is captured into {{proposal_id}}. customer_reference, expires_at and fees are optional."
+          }
+        },
+        {
+          "name": "Add items (draft only)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const p = pm.response.json();",
+                  "if (p.items && p.items.length) { pm.collectionVariables.set('item_id', p.items[0].item_id); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/rest/V1/sales-proposals/{{proposal_id}}/items",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "rest",
+                "V1",
+                "sales-proposals",
+                "{{proposal_id}}",
+                "items"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"items\": [\n    { \"sku\": \"24-MB01\", \"qty\": 10, \"negotiated_price\": 29.5, \"sort_order\": 1 },\n    { \"sku\": \"24-MB04\", \"qty\": 2, \"negotiated_price\": 12.0, \"sort_order\": 2 }\n  ]\n}"
+            },
+            "description": "ACL: Vendor_SalesProposal::manage_items. Simple products only. Fails with 409 proposal_not_draft once the proposal is opened. The first item's id is captured into {{item_id}}."
+          }
+        },
+        {
+          "name": "Remove item (draft only)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/rest/V1/sales-proposals/{{proposal_id}}/items/{{item_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "rest",
+                "V1",
+                "sales-proposals",
+                "{{proposal_id}}",
+                "items",
+                "{{item_id}}"
+              ]
+            },
+            "description": "ACL: Vendor_SalesProposal::manage_items. Removes one line from a draft. Skip this request if you want to keep both items for the checkout demo."
+          }
+        },
+        {
+          "name": "Open (publish) proposal",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('status is open', () => pm.expect(pm.response.json().status).to.eql('open'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/rest/V1/sales-proposals/{{proposal_id}}/open",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "rest",
+                "V1",
+                "sales-proposals",
+                "{{proposal_id}}",
+                "open"
+              ]
+            },
+            "description": "ACL: Vendor_SalesProposal::create (opening is the last step of composing). Transitions draft → open; from here the offer is immutable and visible to the customer."
+          }
+        },
+        {
+          "name": "Get proposal by ID",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/rest/V1/sales-proposals/{{proposal_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "rest",
+                "V1",
+                "sales-proposals",
+                "{{proposal_id}}"
+              ]
+            },
+            "description": "ACL: Vendor_SalesProposal::view_all. Full proposal including line items and fees."
+          }
+        },
+        {
+          "name": "Search proposals (SearchCriteria)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('has total_count', () => pm.expect(pm.response.json()).to.have.property('total_count'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/rest/V1/sales-proposals?searchCriteria[filter_groups][0][filters][0][field]=status&searchCriteria[filter_groups][0][filters][0][value]=open&searchCriteria[filter_groups][0][filters][0][condition_type]=eq&searchCriteria[sortOrders][0][field]=created_at&searchCriteria[sortOrders][0][direction]=DESC&searchCriteria[pageSize]=20&searchCriteria[currentPage]=1",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "rest",
+                "V1",
+                "sales-proposals"
+              ],
+              "query": [
+                {
+                  "key": "searchCriteria[filter_groups][0][filters][0][field]",
+                  "value": "status"
+                },
+                {
+                  "key": "searchCriteria[filter_groups][0][filters][0][value]",
+                  "value": "open"
+                },
+                {
+                  "key": "searchCriteria[filter_groups][0][filters][0][condition_type]",
+                  "value": "eq"
+                },
+                {
+                  "key": "searchCriteria[sortOrders][0][field]",
+                  "value": "created_at"
+                },
+                {
+                  "key": "searchCriteria[sortOrders][0][direction]",
+                  "value": "DESC"
+                },
+                {
+                  "key": "searchCriteria[pageSize]",
+                  "value": "20"
+                },
+                {
+                  "key": "searchCriteria[currentPage]",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "ACL: Vendor_SalesProposal::view_all. Standard Magento SearchCriteria: filtering, sorting, pagination. List responses return proposal headers without line items."
+          }
+        },
+        {
+          "name": "List a customer's proposals",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/rest/V1/customers/{{customer_id}}/sales-proposals",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "rest",
+                "V1",
+                "customers",
+                "{{customer_id}}",
+                "sales-proposals"
+              ]
+            },
+            "description": "ACL: Vendor_SalesProposal::view_all. The customer scope comes from the path; a customer_id filter in searchCriteria cannot override it."
+          }
+        },
+        {
+          "name": "Revoke proposal",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/rest/V1/sales-proposals/{{proposal_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "rest",
+                "V1",
+                "sales-proposals",
+                "{{proposal_id}}"
+              ]
+            },
+            "description": "ACL: Vendor_SalesProposal::revoke. Withdraws a draft or open offer. Returns 409 invalid_transition once the proposal is activated or ordered. Skip this request if you want to run the customer-plane enable flow on this proposal."
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Customer plane (customer token)",
+      "auth": {
+        "type": "bearer",
+        "bearer": [
+          {
+            "key": "token",
+            "value": "{{customer_token}}",
+            "type": "string"
+          }
+        ]
+      },
+      "item": [
+        {
+          "name": "My proposals",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/rest/V1/sales-proposals/mine",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "rest",
+                "V1",
+                "sales-proposals",
+                "mine"
+              ]
+            },
+            "description": "Always scoped to the token's customer — a customer_id filter naming someone else is neutralized server-side. Returns headers without line items."
+          }
+        },
+        {
+          "name": "My proposal detail",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/rest/V1/sales-proposals/mine/{{proposal_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "rest",
+                "V1",
+                "sales-proposals",
+                "mine",
+                "{{proposal_id}}"
+              ]
+            },
+            "description": "Full proposal with items. A foreign proposal returns a 404 byte-identical to a nonexistent one, so ids cannot be enumerated."
+          }
+        },
+        {
+          "name": "Enable (accept) proposal",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const p = pm.response.json();",
+                  "pm.test('status is enabled', () => pm.expect(p.status).to.eql('enabled'));",
+                  "pm.test('materialized quote linked', () => pm.expect(p.materialized_quote_id).to.not.be.null);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/rest/V1/sales-proposals/mine/{{proposal_id}}/enable",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "rest",
+                "V1",
+                "sales-proposals",
+                "mine",
+                "{{proposal_id}}",
+                "enable"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"acceptTerms\": true\n}"
+            },
+            "description": "Materializes the offer into the customer's active cart at the negotiated prices and locks it. Enabling constitutes acceptance of the terms. Idempotent: a double POST is two 200s and one cart."
+          }
+        },
+        {
+          "name": "Disable (resume normal shopping)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const p = pm.response.json();",
+                  "pm.test('status is accepted', () => pm.expect(p.status).to.eql('accepted'));",
+                  "pm.test('kept cart still linked', () => pm.expect(p.materialized_quote_id).to.not.be.null);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/rest/V1/sales-proposals/mine/{{proposal_id}}/disable",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "rest",
+                "V1",
+                "sales-proposals",
+                "mine",
+                "{{proposal_id}}",
+                "disable"
+              ]
+            },
+            "description": "Parks the enabled proposal (enabled -> accepted, cart kept and still locked) and restores the customer's most recent ordinary kept cart, or a fresh empty one. 409 proposal_not_enabled when the proposal is not currently enabled. No terms interaction: re-enabling later never re-prompts."
+          }
+        },
+        {
+          "name": "Get my cart (the materialized, locked quote)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('cart_id', pm.response.json().id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/rest/V1/carts/mine",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "rest",
+                "V1",
+                "carts",
+                "mine"
+              ]
+            },
+            "description": "Core Magento endpoint — shows the cart created by enable, with items at the negotiated custom prices. The cart id is captured into {{cart_id}} for the locked-cart demo in folder 3."
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Error contract",
+      "item": [
+        {
+          "name": "Enable without accepting terms → 400 terms_not_accepted",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 Bad Request', () => pm.response.to.have.status(400));",
+                  "pm.test('error_code is terms_not_accepted', () => pm.expect(pm.response.json().parameters.error_code).to.eql('terms_not_accepted'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customer_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/rest/V1/sales-proposals/mine/{{proposal_id}}/enable",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "rest",
+                "V1",
+                "sales-proposals",
+                "mine",
+                "{{proposal_id}}",
+                "enable"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"acceptTerms\": false\n}"
+            },
+            "description": "Run against an OPEN (not yet enabled) proposal. acceptTerms must be explicitly true; nothing is written on refusal."
+          }
+        },
+        {
+          "name": "Add items after opening → 409 proposal_not_draft",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 Conflict', () => pm.response.to.have.status(409));",
+                  "pm.test('error_code is proposal_not_draft', () => pm.expect(pm.response.json().parameters.error_code).to.eql('proposal_not_draft'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/rest/V1/sales-proposals/{{proposal_id}}/items",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "rest",
+                "V1",
+                "sales-proposals",
+                "{{proposal_id}}",
+                "items"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"items\": [\n    { \"sku\": \"24-MB01\", \"qty\": 1, \"negotiated_price\": 10.0, \"sort_order\": 1 }\n  ]\n}"
+            },
+            "description": "Run after 'Open (publish) proposal'. Items are mutable only in draft; 409 means the payload was fine but the world had moved — re-read and act on the current state."
+          }
+        },
+        {
+          "name": "Invalid item payload → 400 with error_code",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 Bad Request', () => pm.response.to.have.status(400));",
+                  "pm.test('has machine-readable error_code', () => pm.expect(pm.response.json().parameters).to.have.property('error_code'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/rest/V1/sales-proposals/{{proposal_id}}/items",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "rest",
+                "V1",
+                "sales-proposals",
+                "{{proposal_id}}",
+                "items"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"items\": [\n    { \"sku\": \"does-not-exist\", \"qty\": 0, \"negotiated_price\": -1, \"sort_order\": 1 }\n  ]\n}"
+            },
+            "description": "Run against a DRAFT proposal. Demonstrates validation error codes: sku_not_found, qty_not_positive, price_negative. 400 means do not retry unchanged."
+          }
+        },
+        {
+          "name": "Mutate the locked cart → 409 proposal_locked",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 Conflict', () => pm.response.to.have.status(409));",
+                  "pm.test('error_code is proposal_locked', () => pm.expect(pm.response.json().parameters.error_code).to.eql('proposal_locked'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customer_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/rest/V1/carts/mine/items",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "rest",
+                "V1",
+                "carts",
+                "mine",
+                "items"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cartItem\": {\n    \"quote_id\": \"{{cart_id}}\",\n    \"sku\": \"24-MB01\",\n    \"qty\": 1\n  }\n}"
+            },
+            "description": "Run after 'Enable (accept) proposal' and 'Get my cart'. The cart lock guard intercepts core's own cart API: any item change on the materialized quote is refused with an actionable message and audited. Checkout itself is not blocked."
+          }
+        },
+        {
+          "name": "Anonymous call → 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401 Unauthorized', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/rest/V1/sales-proposals/mine",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "rest",
+                "V1",
+                "sales-proposals",
+                "mine"
+              ]
+            },
+            "description": "No token: every route on both planes refuses anonymous callers."
+          }
+        },
+        {
+          "name": "Customer token on the sales plane → 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401 Unauthorized (Magento maps ACL refusals to 401, not 403)', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customer_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/rest/V1/sales-proposals",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "rest",
+                "V1",
+                "sales-proposals"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"request\": {\n    \"name\": \"Should be refused\",\n    \"customer_id\": {{customer_id}},\n    \"store_id\": {{store_id}}\n  }\n}"
+            },
+            "description": "A customer token carries no sales-plane ACL resources: creating proposals is refused."
+          }
+        }
+      ]
+    }
+  ]
+}

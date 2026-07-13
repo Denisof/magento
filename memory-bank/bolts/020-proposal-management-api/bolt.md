@@ -3,14 +3,21 @@ id: 020-proposal-management-api
 unit: 002-proposal-management-api
 intent: 001-immutable-quote-system
 type: simple-construction-bolt
-status: planned
+status: complete
 stories:
   - 007-disable-endpoint-and-terms-gating
 created: '2026-07-13T15:03:02Z'
-started: null
-completed: null
+started: '2026-07-13T21:00:00Z'
+completed: '2026-07-13T20:59:52Z'
 current_stage: null
-stages_completed: []
+stages_completed:
+  - name: plan
+    completed: '2026-07-13T21:05:00Z'
+    artifact: none — one-story bolt executed straight from ddd-02 of bolt 019 + the story; no separate plan file
+  - name: implement
+    completed: '2026-07-13T21:25:00Z'
+    artifact: webapi.xml disable route, extractor+di.xml proposal-disable bucket, API_DOCUMENTATION.md, postman collection
+test_debt: TEST STAGE SKIPPED BY USER 2026-07-13 ("go on with bolts without tests") — see test-report.md for the exact API tests owed
 requires_bolts:
   - 019-checkout-materialization
   - 009-proposal-management-api

@@ -3,12 +3,13 @@ id: 007-disable-endpoint-and-terms-gating
 unit: 002-proposal-management-api
 intent: 001-immutable-quote-system
 story_type: api
-status: planned
+status: complete
 priority: must
-created: 2026-07-13T15:03:02Z
+created: '2026-07-13T15:03:02Z'
 assigned_bolt: 020-proposal-management-api
-implemented: false
-depends_on: [006-enable-endpoint-delegation]
+implemented: true
+depends_on:
+  - 006-enable-endpoint-delegation
 ---
 
 # Story: 007-disable-endpoint-and-terms-gating
