@@ -3,16 +3,20 @@ id: 011-cart-lock-guard
 unit: 004-cart-lock-guard
 intent: 001-immutable-quote-system
 type: ddd-construction-bolt
-status: planned
+status: complete
 stories:
   - 004-address-and-shipping-seams
   - 005-login-merge-guard
   - 006-admin-order-create-seam
 created: 2026-07-11T20:45:00Z
-started: null
-completed: null
+started: 2026-07-13T10:00:00Z
+completed: 2026-07-13T12:35:00Z
 current_stage: null
-stages_completed: []
+stages_completed:
+  - domain-model
+  - technical-design
+  - implement
+  - test
 
 requires_bolts:
   - 010-cart-lock-guard
@@ -71,11 +75,11 @@ untouched.
 
 ## Stages
 
-- [ ] **1. Domain Model**: Pending → ddd-01-domain-model.md
-- [ ] **2. Technical Design**: Pending → ddd-02-technical-design.md
-- [ ] **3. ADR Analysis** (optional): Pending
-- [ ] **4. Implement**: Pending → Plugin/, Observer/LoadCustomerQuote
-- [ ] **5. Test**: Pending → ddd-03-test-report.md
+- [x] **1. Domain Model**: Complete → ddd-01-domain-model.md
+- [x] **2. Technical Design**: Complete → ddd-02-technical-design.md
+- [x] **3. ADR Analysis** (optional): Skipped — the bolt derives wholly from ADR-012/ADR-015; no new decision rose to ADR weight
+- [x] **4. Implement**: Complete → Plugin/Quote/GuardCartMerge, Plugin/AdminOrder/GuardCustomerCart, Observer/SkipMergeIntoLockedQuote, etc/frontend/events.xml
+- [x] **5. Test**: Complete → ddd-03-test-report.md
 
 ## Dependencies
 
@@ -87,9 +91,9 @@ untouched.
 
 ## Success Criteria
 
-- [ ] Per-seam integration tests: locked throws / normal passes
-- [ ] Login-merge test: guest cart + locked customer quote → no merge, audited block
-- [ ] Checkout completes on a locked quote (payment path never intercepted)
+- [x] Per-seam integration tests: locked throws / normal passes
+- [x] Login-merge test: guest cart + locked customer quote → no merge, audited block
+- [x] Checkout completes on a locked quote (payment path never intercepted)
 
 ## Notes
 
