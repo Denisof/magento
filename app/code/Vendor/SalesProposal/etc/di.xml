@@ -126,4 +126,62 @@
         <plugin name="salesProposalExcludeMaterializedQuotes"
                 type="Vendor\SalesProposal\Plugin\SalesRule\ExcludeMaterializedQuotes"/>
     </type>
+
+    <!--
+        CartLockGuardInterface -> CartLockGuard (bolt 010). Ships with its implementation (ADR-001);
+        the signature is assertMutable(int $quoteId, string $operation) per the design-gate @api
+        refinement — the coupon and delete seams only receive a cart id, and loading a quote to read
+        its id back would cost a query per guarded call (ADR-015).
+    -->
+    <preference for="Vendor\SalesProposalApi\Api\CartLockGuardInterface"
+                type="Vendor\SalesProposal\Model\CartLockGuard"/>
+
+    <!--
+        The lock guard's seams (ADR-015): before-plugins at the narrowest funnel of each plane, never
+        the persistence layer, which cannot tell an offer change from a checkout step. Low sortOrder:
+        fail fast, before core or another extension does work the refusal would undo.
+        BlockedAttemptActor needs no entry (concrete, constructor-injectable).
+
+        API item plane: one plugin on the shared cart-item contract covers customer, admin,
+        integration and guest (GuestCartItemRepository delegates here). save() guards the
+        custom_price-wipe door; deleteById() guards item removal.
+    -->
+    <type name="Magento\Quote\Api\CartItemRepositoryInterface">
+        <plugin name="salesProposalGuardCartItems"
+                type="Vendor\SalesProposal\Plugin\Quote\GuardCartItems"
+                sortOrder="10"/>
+    </type>
+
+    <!--
+        API coupon plane: covers every coupon route, guest included (GuestCouponManagement delegates
+        here). set() and remove() both change the offer and are both refused on a locked cart.
+    -->
+    <type name="Magento\Quote\Api\CouponManagementInterface">
+        <plugin name="salesProposalGuardCoupons"
+                type="Vendor\SalesProposal\Plugin\Quote\GuardCoupons"
+                sortOrder="10"/>
+    </type>
+
+    <!--
+        Storefront plane: the door FR-7's original seam list omitted. Cart page and minicart
+        controllers funnel through Checkout\Model\Cart::{addProduct, addProductsByIds, updateItems,
+        updateItem, removeItem}; updateItem(s) reach the same custom_price wipe from the storefront
+        side. Global area — the class is only ever used in frontend.
+    -->
+    <type name="Magento\Checkout\Model\Cart">
+        <plugin name="salesProposalGuardStorefrontCart"
+                type="Vendor\SalesProposal\Plugin\Checkout\GuardStorefrontCart"
+                sortOrder="10"/>
+    </type>
+
+    <!--
+        Storefront residual sub-seam: Cart\UpdateItemQty::execute() mutates the session quote item
+        directly, bypassing both the repository and Checkout\Model\Cart. Refused before the qty is
+        touched. Frontend-only controller; global di is fine.
+    -->
+    <type name="Magento\Checkout\Controller\Cart\UpdateItemQty">
+        <plugin name="salesProposalGuardCartItemQty"
+                type="Vendor\SalesProposal\Plugin\Checkout\GuardCartItemQty"
+                sortOrder="10"/>
+    </type>
 </config>
