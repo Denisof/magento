@@ -94,14 +94,14 @@ system.xml, di.xml composite registration, `Retry-After` around-plugin on
 
 ### Unit 007: proposal-frontend-hyva (`frontend-hyva`)
 
-**Description**: `SalesProposalHyva` module — skeleton with Hyvä Tailwind
+**Description**: `SalesProposalUi` module (renamed from `SalesProposalHyva`, bolt 023) — skeleton with Hyvä Tailwind
 registration, "My Proposals" account section (list/detail ViewModels), enable
 controller (form_key/CSRF), locked-cart UX (disabled controls, banner, minicart
 badge via customer-section data).
 
 **Assigned FRs**: FR-16 (+ FR-17 storefront surface)
 **Dependencies**: 002, 003, 004
-**Estimated Complexity**: M — 8 stories, 6 bolts (bolt 016 appended by replan — locked-cart UX coverage
+**Estimated Complexity**: M — 9 stories, 7 bolts (bolt 016 appended by replan — locked-cart UX coverage
 gaps; bolt 017 appended by replan — CartLockStatus quote-resolution bug + configure-page guard found
 live-verifying bolt 016; bolt 021 appended by revision 2 — status labels, switch UX, disable button; bolt 022 appended by replan — user live-testing findings: order-place section invalidation + fee rows on cart/order/invoice/creditmemo)
 
