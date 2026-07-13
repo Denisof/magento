@@ -44,6 +44,18 @@ as its own line on the cart, order, invoice and credit memo
    Fixed with the core Weee/FPT pattern: `Block\Sales\Order\FeeTotal` (initTotals child,
    `getByOrderId()` linkage, order-rate conversion) wired via 10 storefront + adminhtml layouts.
 
+4. **Fee segment never reached the storefront + title dropped (addendum 2026-07-14, found
+   after bolt 022 closed)**: two stacked backend bugs made the cart row render empty or not at
+   all — (a) `ProposalFee::fetch()` read its collect-time details back from the `Total`, but the
+   storefront read path (`CartTotalRepository` → `TotalsReader`) rebuilds the Total from ADDRESS
+   data where those details never land, so fetch returned null and the segment vanished;
+   (b) once fetch was made self-sufficient (recompute from the aggregate via the cached
+   `getByQuoteId()`), the title STILL arrived empty — `TotalsConverter` keeps a segment title
+   only when it is a Phrase it can render, and ours was a plain string ("no label, only
+   amount", the user's exact words). Fixed: self-sufficient fetch with a billing-address guard
+   (explicit collected zero → no second fee line) and a Phrase title; unit + integration
+   assertions updated to pin BOTH facts.
+
 ## Acceptance Criteria (verified live by the user except where noted)
 
 - [x] Placing an order from a locked cart clears the minicart badge / lock state without a

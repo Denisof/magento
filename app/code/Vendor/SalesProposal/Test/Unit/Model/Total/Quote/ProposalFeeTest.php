@@ -386,7 +386,10 @@ class ProposalFeeTest extends TestCase
 
         self::assertIsArray($segment);
         self::assertSame(ProposalFee::COLLECTOR_CODE, $segment['code']);
-        self::assertSame('Pallet deposit, Rush handling', $segment['title']);
+        // A Phrase OBJECT, and that is load-bearing (live-testing finding): TotalsConverter keeps a
+        // segment title only when it can ->render() it — a plain string reaches the storefront as ''.
+        self::assertInstanceOf(\Magento\Framework\Phrase::class, $segment['title']);
+        self::assertSame('Pallet deposit, Rush handling', $segment['title']->render());
         self::assertSame(71.0, $segment['value']);
         self::assertSame(
             [

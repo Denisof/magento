@@ -52,7 +52,13 @@ class ProposalFeeTest extends QuoteTotalsIntegrationTestCase
         $segment = $this->feeSegment($quote);
         self::assertNotNull($segment, 'The proposal has a fee, so the totals must carry a fee segment.');
         self::assertSame(self::FEE_CODE, $segment->getCode());
-        self::assertSame('Pallet deposit', $segment->getTitle(), 'The segment carries the NEGOTIATED label.');
+        // Rendered, because the title must be a Phrase: TotalsConverter drops a plain-string title
+        // and the storefront row shows an amount with no label (live-testing finding).
+        self::assertSame(
+            'Pallet deposit',
+            (string)$segment->getTitle(),
+            'The segment carries the NEGOTIATED label.'
+        );
         self::assertEqualsWithDelta(25.0, (float)$segment->getValue(), 0.001);
 
         self::assertEqualsWithDelta(25.0, $this->feeAmount($quote), 0.001, 'Display-currency fee amount.');
@@ -424,7 +430,7 @@ class ProposalFeeTest extends QuoteTotalsIntegrationTestCase
         // Both labels survive, in order, on the segment and in its breakdown.
         $segment = $this->feeSegment($quote);
         self::assertNotNull($segment);
-        self::assertSame('Pallet deposit, Rush handling', $segment->getTitle());
+        self::assertSame('Pallet deposit, Rush handling', (string)$segment->getTitle());
         $breakdown = $segment->getData('fees');
         self::assertSame(['Pallet deposit', 'Rush handling'], array_column($breakdown, 'label'));
         self::assertSame([25.0, 40.0], array_map('floatval', array_column($breakdown, 'base_amount')));

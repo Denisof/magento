@@ -205,15 +205,50 @@ class ProposalFee extends AbstractTotal
      */
     public function fetch(Quote $quote, Total $total): ?array
     {
-        $details = $total->getData(self::DETAILS_KEY);
-        if (!is_array($details) || $details === []) {
+        // Self-sufficient by necessity (live-testing finding): the read path that actually feeds the
+        // storefront — CartTotalRepository -> TotalsReader -> fetch() — rebuilds the Total from the
+        // ADDRESS data, and this collector's collect-time details never land on an address column,
+        // so reading them back from $total yields nothing and the segment silently vanished from
+        // every cart's totals. The fees are recomputed from the aggregate instead: getByQuoteId() is
+        // the identity-map-cached linkage lookup (ADR-005), so an ordinary cart pays one cached
+        // negative answer and a negotiated one recomputes a handful of conversions per read.
+        //
+        // One address CAN still be told apart: when collect() ran on this very Total object, our
+        // amount key is present — and an explicit ZERO means collect() charged this address nothing
+        // (the billing side of a physical quote). No fee line there; recomputing would invent a
+        // second one. The repository-rebuilt Total carries no such key at all and falls through.
+        $collected = $total->getData(self::COLLECTOR_CODE . '_amount');
+        if ($collected !== null && abs((float)$collected) < 0.00001) {
             return null;
+        }
+
+        $fees = $this->feesOf($quote);
+        if ($fees === []) {
+            return null;
+        }
+
+        $store = $quote->getStore();
+        $amountTotal = 0.0;
+        $details = [];
+        foreach ($fees as $fee) {
+            $baseAmount = $fee->getAmount();
+            $amount = $this->priceCurrency->round($this->priceCurrency->convert($baseAmount, $store));
+            $amountTotal += $amount;
+            $details[] = [
+                FeeInterface::LABEL => $fee->getLabel(),
+                FeeInterface::AMOUNT => $amount,
+                'base_' . FeeInterface::AMOUNT => $baseAmount,
+            ];
         }
 
         return [
             'code' => self::COLLECTOR_CODE,
-            'title' => $this->title($details),
-            'value' => (float)$total->getData(self::COLLECTOR_CODE . '_amount'),
+            // A Phrase, not a string, and that is load-bearing: TotalsConverter keeps a segment's
+            // title ONLY when it is an object it can ->render() (is_object check) — a plain string
+            // title reaches the storefront as '' and the row shows an amount with no label (the
+            // second half of the same live-testing finding).
+            'title' => __('%1', $this->title($details)),
+            'value' => $amountTotal,
             'fees' => $details,
         ];
     }

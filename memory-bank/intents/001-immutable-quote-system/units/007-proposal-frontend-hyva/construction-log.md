@@ -122,3 +122,11 @@ Also found and fixed: `<referenceBlock template="...">` silently doesn't apply t
   proration documented as a non-goal) wired via 10 layout files (frontend + adminhtml: order view,
   invoice new/view/updateqty, creditmemo new/view/updateqty). DEBT: no unit test for the block;
   email order/invoice totals and guest print pages not wired (add with the test-debt paydown).
+- **2026-07-14T00:20:00Z**: LIVE-TESTING DEFECT #4 (user: "no label, only amount"): two stacked
+  bugs in ProposalFee — fetch() depended on collect-time Total data that the storefront read path
+  (CartTotalRepository rebuilds the Total from address data) never carries, so the segment
+  vanished; and the title was a plain string, which TotalsConverter silently drops (Phrase-only).
+  Fixed: self-sufficient fetch (recompute from the aggregate, identity-map cached; billing guard
+  via the explicit collected zero) + Phrase title. Empirically verified against live cart 43:
+  segment present, title 'Setup fee', value 50. Suites updated to pin both facts (501 unit /
+  124 Model integration green). Recorded as story 008 addendum — found after bolt 022 closed.
