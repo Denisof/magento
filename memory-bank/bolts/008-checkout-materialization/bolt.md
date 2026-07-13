@@ -3,15 +3,30 @@ id: 008-checkout-materialization
 unit: 003-checkout-materialization
 intent: 001-immutable-quote-system
 type: ddd-construction-bolt
-status: planned
+status: complete
 stories:
   - 004-idempotent-re-enable
   - 005-order-placed-observer
 created: 2026-07-11T20:45:00Z
-started: null
-completed: null
+started: 2026-07-13T08:00:00Z
+completed: 2026-07-13T09:40:00Z
 current_stage: null
-stages_completed: []
+stages_completed:
+  - name: domain-model
+    completed: '2026-07-13T08:10:00Z'
+    artifact: ddd-01-domain-model.md
+  - name: technical-design
+    completed: '2026-07-13T08:20:00Z'
+    artifact: ddd-02-technical-design.md
+  - name: adr-analysis
+    completed: '2026-07-13T08:20:00Z'
+    artifact: no new ADR — ADR-008/-009/-013 already decide this bolt; decisions restated in ddd-01
+  - name: implement
+    completed: '2026-07-13T09:10:00Z'
+    artifact: materializer re-enable branch + CartSwitcher + assertCanRematerialize + Observer/OrderPlacedObserver + events.xml (+ fix: persist verified totals)
+  - name: test
+    completed: '2026-07-13T09:40:00Z'
+    artifact: ddd-03-test-report.md (461 unit / 15+6 integration green in the touched suites)
 
 requires_bolts:
   - 007-checkout-materialization
@@ -65,11 +80,11 @@ and releases the lock naturally.
 
 ## Stages
 
-- [ ] **1. Domain Model**: Pending → ddd-01-domain-model.md
-- [ ] **2. Technical Design**: Pending → ddd-02-technical-design.md
-- [ ] **3. ADR Analysis** (optional): Pending
-- [ ] **4. Implement**: Pending → re-enable path + Observer/OrderPlaced
-- [ ] **5. Test**: Pending → ddd-03-test-report.md
+- [x] **1. Domain Model**: Complete → ddd-01-domain-model.md
+- [x] **2. Technical Design**: Complete → ddd-02-technical-design.md
+- [x] **3. ADR Analysis** (optional): Complete → no new ADR; ADR-008/-009/-013 already decide this bolt
+- [x] **4. Implement**: Complete → re-enable branch + CartSwitcher + Observer/OrderPlacedObserver
+- [x] **5. Test**: Complete → ddd-03-test-report.md
 
 ## Dependencies
 
@@ -82,8 +97,8 @@ and releases the lock naturally.
 
 ## Success Criteria
 
-- [ ] Double-enable creates no second quote; deterministic active-cart switch
-- [ ] Integration: order placed from materialized quote → totals match proposal,
+- [x] Double-enable creates no second quote; deterministic active-cart switch
+- [x] Integration: order placed from materialized quote → totals match proposal,
   status `ordered`, `order_id` set, event dispatched
 
 ## Notes
