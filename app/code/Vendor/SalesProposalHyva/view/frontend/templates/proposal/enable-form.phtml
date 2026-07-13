@@ -1,0 +1,57 @@
+<?php
+
+declare(strict_types=1);
+
+use Magento\Framework\Escaper;
+use Magento\Framework\View\Element\Template;
+use Vendor\SalesProposalHyva\ViewModel\ProposalView;
+
+/** @var Template $block */
+/** @var Escaper $escaper */
+
+/** @var ProposalView $viewModel */
+$viewModel = $block->getData('view_model');
+
+// Presentational gating only: the enable service re-decides on submit (expiry, status, terms).
+if (!$viewModel->canEnable()) {
+    return;
+}
+
+$proposal = $viewModel->getProposal();
+?>
+<div class="card p-4 mb-6">
+    <h2 class="text-lg font-semibold mb-2">
+        <?= $escaper->escapeHtml(__('Accept and enable this proposal')) ?>
+    </h2>
+    <p class="text-sm text-gray-600 mb-4">
+        <?= $escaper->escapeHtml(
+            __('Enabling this proposal makes it your active cart with the negotiated prices above.')
+        ) ?>
+    </p>
+
+    <form method="post"
+          action="<?= $escaper->escapeUrl($block->getUrl('salesproposal/proposal/enable')) ?>">
+        <?= $block->getBlockHtml('formkey') ?>
+        <input type="hidden"
+               name="proposal_id"
+               value="<?= $escaper->escapeHtmlAttr((string) (int) $proposal->getEntityId()) ?>"/>
+
+        <label class="flex items-start gap-2 mb-4 cursor-pointer">
+            <?php // Client-side `required` is convenience only: the service enforces terms acceptance. ?>
+            <input type="checkbox"
+                   name="accept_terms"
+                   value="1"
+                   required
+                   class="form-checkbox mt-1"/>
+            <span class="text-sm">
+                <?= $escaper->escapeHtml(
+                    __('I accept the terms and conditions of this proposal.')
+                ) ?>
+            </span>
+        </label>
+
+        <button type="submit" class="btn btn-primary">
+            <?= $escaper->escapeHtml(__('Enable Proposal')) ?>
+        </button>
+    </form>
+</div>
