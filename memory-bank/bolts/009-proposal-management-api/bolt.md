@@ -3,14 +3,23 @@ id: 009-proposal-management-api
 unit: 002-proposal-management-api
 intent: 001-immutable-quote-system
 type: simple-construction-bolt
-status: planned
+status: complete
 stories:
   - 006-enable-endpoint-delegation
 created: 2026-07-11T20:45:00Z
-started: null
-completed: null
+started: 2026-07-13T09:45:00Z
+completed: 2026-07-13T10:45:00Z
 current_stage: null
-stages_completed: []
+stages_completed:
+  - name: plan
+    completed: '2026-07-13T09:55:00Z'
+    artifact: implementation-plan.md
+  - name: implement
+    completed: '2026-07-13T10:15:00Z'
+    artifact: webapi.xml enable route + ProposalManagement::enable (ownership, terms gate, delegation) + ErrorCode::TERMS_NOT_ACCEPTED + backpressure registration (proposal-enable)
+  - name: test
+    completed: '2026-07-13T10:45:00Z'
+    artifact: ddd-03-test-report.md (EnableEndpointTest 7/7 over real HTTP; unit enable coverage; PSR-12 clean)
 
 requires_bolts:
   - 005-proposal-management-api
@@ -60,9 +69,9 @@ Customer-plane activation works end-to-end over REST with full API test coverage
 
 ## Stages
 
-- [ ] **1. Plan**: Pending → implementation-plan.md
-- [ ] **2. Implement**: Pending → enable service method + webapi route
-- [ ] **3. Test**: Pending → Test/Api enable coverage
+- [x] **1. Plan**: Complete → implementation-plan.md
+- [x] **2. Implement**: Complete → enable service method + webapi route + rate-limit registration
+- [x] **3. Test**: Complete → Test/Api/EnableEndpointTest (+ ddd-03-test-report.md)
 
 ## Dependencies
 
@@ -76,9 +85,9 @@ Customer-plane activation works end-to-end over REST with full API test coverage
 
 ## Success Criteria
 
-- [ ] Enable returns activated proposal; cart is active and locked
-- [ ] Cross-customer enable → 403/404, no data leak
-- [ ] Expired/revoked/draft proposal enable → 400/409 with error_code
+- [x] Enable returns activated proposal; cart is active and locked
+- [x] Cross-customer enable → 403/404, no data leak (404, byte-identical to a genuine miss)
+- [x] Expired/revoked/draft proposal enable → 400/409 with error_code
 
 ## Notes
 

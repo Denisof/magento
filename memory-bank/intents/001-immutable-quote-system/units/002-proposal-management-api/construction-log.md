@@ -71,3 +71,20 @@ started: 2026-07-12T09:15:00Z
   Core-wide leak for the README: developer mode attaches a stack trace that names the
   thrower, distinguishing the two 404s. Production mode does not.
   Commits: bb365f1 (REST surface), c6c368f (both fixes).
+- **2026-07-13T09:45:00Z**: 009-proposal-management-api started - Stage 1: Plan
+- **2026-07-13T10:45:00Z**: 009-proposal-management-api completed - unit 002 COMPLETE.
+  Delivered: POST /V1/sales-proposals/mine/:id/enable (`self`, no forced customerId —
+  the write contract is identity-free by ADR-010, so ownership rides ActorResolver +
+  OwnershipValidator with the byte-identical 404), ProposalManagement::enable (ownership
+  → terms gate → stamp → one delegation to MaterializerInterface), assertCustomerPlane
+  (the mirror of assertSalesPlane: enabling constitutes the CUSTOMER's acceptance),
+  ErrorCode::TERMS_NOT_ACCEPTED, and the ADR-014 rate-limit registration (its own
+  proposal-enable bucket, both composite lists updated in step).
+  Proven over real HTTP (EnableEndpointTest, 7/7): happy path wire-to-table, double-enable
+  idempotence (two 200s, ONE cart — bolt 008's switch observed from outside), 401
+  anonymous, foreign-vs-imaginary 404 byte-identity with zero trace left, terms gate
+  (false → 400 terms_not_accepted; absent → unrepresentable, refused by the contract),
+  draft → 409, expired-but-unswept → 400 proposal_expired.
+  Environment lessons recorded in ddd-03: the store answers from COMPILED DI (a changed
+  constructor 500s until setup:di:compile), and schedule-mode indexers mean a fixture
+  product is unsalable to MSI until its stock row is indexed.

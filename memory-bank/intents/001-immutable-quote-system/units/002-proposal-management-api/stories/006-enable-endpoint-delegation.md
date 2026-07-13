@@ -3,11 +3,11 @@ id: 006-enable-endpoint-delegation
 unit: 002-proposal-management-api
 intent: 001-immutable-quote-system
 story_type: api
-status: ready
+status: complete
 priority: must
 created: 2026-07-11T20:40:00Z
 assigned_bolt: 009-proposal-management-api
-implemented: false
+implemented: true
 depends_on: []
 ---
 
