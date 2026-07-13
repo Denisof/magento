@@ -13,11 +13,11 @@ use Vendor\SalesProposalApi\Api\Data\ProposalInterface;
  * The attack this exists to prevent, written out in ADR-004: an integration holding only
  * `Vendor_SalesProposal::create` POSTs
  *
- *     {"name":"x","customer_id":5,"status":"activated","grand_total":0.01,
+ *     {"name":"x","customer_id":5,"status":"enabled","grand_total":0.01,
  *      "created_by_id":1,"created_by_type":"admin"}
  *
  * and — if the route had bound `ProposalInterface`, whose setters Magento's ServiceInputProcessor calls
- * for every matching key — persists a pre-activated proposal with a forged total and a forged creator,
+ * for every matching key — persists a pre-enabled proposal with a forged total and a forged creator,
  * bypassing the state machine that is supposed to be the sole writer of `status` (FR-3) and poisoning
  * the audit trail at its source (FR-15).
  *
@@ -77,7 +77,7 @@ class HostileBodyTest extends ProposalApiTestCase
     public function hostileFieldProvider(): array
     {
         return [
-            'a forged status bypasses the state machine' => ['status', 'activated', 'Status'],
+            'a forged status bypasses the state machine' => ['status', 'enabled', 'Status'],
             'a forged total is money' => ['grand_total', 0.01, 'GrandTotal'],
             'a forged creator type poisons the audit trail' => ['created_by_type', 'admin', 'CreatedByType'],
             'a forged creator id poisons the audit trail' => ['created_by_id', 999, 'CreatedById'],

@@ -98,7 +98,7 @@ interface ProposalManagementInterface
      * true, otherwise a ProposalValidationException with the error code "terms_not_accepted" is
      * thrown and nothing is changed. On acceptance the terms acceptance moment is stamped on the
      * aggregate and materialization is delegated to MaterializerInterface, which builds the native
-     * quote; the proposal then moves to the activated status.
+     * quote; the proposal then moves to the enabled status.
      *
      * @param int $proposalId
      * @param bool $acceptTerms Explicit terms and conditions acceptance; must be true.

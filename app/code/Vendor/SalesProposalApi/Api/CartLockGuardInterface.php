@@ -27,7 +27,7 @@ interface CartLockGuardInterface
     /**
      * Assert that the quote with the given id may still be mutated by the given operation.
      *
-     * Returns silently when the quote is not a materialized (activated) quote or the operation is
+     * Returns silently when the quote is not a materialized (enabled or accepted) quote or the operation is
      * permitted; a zero id — an unsaved cart — returns without a lookup. Otherwise the mutation is
      * refused: the attempt is announced on salesproposal_modification_blocked and audited, then the
      * exception is thrown.

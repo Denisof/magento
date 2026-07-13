@@ -84,7 +84,7 @@ class ProposalMaterializerTest extends ManagementIntegrationTestCase
      *
      * The customer already has an ordinary active cart. After materialize(): that old cart still exists
      * but is inactive, a NEW active quote holds the negotiated line, the proposal points at it,
-     * status is activated and activated_at is stamped.
+     * status is enabled and enabled_at is stamped.
      *
      * @magentoDataFixture Magento/Customer/_files/customer.php
      * @magentoDataFixture Vendor_SalesProposal::Test/Integration/_files/negotiated_product.php
@@ -106,14 +106,14 @@ class ProposalMaterializerTest extends ManagementIntegrationTestCase
         self::assertTrue($this->cartIsActive($newQuoteId), 'The materialized quote must be the active cart.');
 
         $proposalId = (int)$proposal->getEntityId();
-        self::assertSame(ProposalInterface::STATUS_ACTIVATED, $this->rawStatus($proposalId));
+        self::assertSame(ProposalInterface::STATUS_ENABLED, $this->rawStatus($proposalId));
         self::assertSame((string)$newQuoteId, $this->rawColumn($proposalId, 'materialized_quote_id'));
-        self::assertNotNull($this->rawColumn($proposalId, 'activated_at'), 'activated_at must be stamped.');
+        self::assertNotNull($this->rawColumn($proposalId, 'enabled_at'), 'enabled_at must be stamped.');
     }
 
     /**
      * No active cart is an edge, not an error (verification list #2): nothing to deactivate, a quote is
-     * created and activated normally.
+     * created and enabled normally.
      *
      * @magentoDataFixture Magento/Customer/_files/customer.php
      * @magentoDataFixture Vendor_SalesProposal::Test/Integration/_files/negotiated_product.php
@@ -128,7 +128,7 @@ class ProposalMaterializerTest extends ManagementIntegrationTestCase
         $quote = $this->materializer()->materialize((int)$proposal->getEntityId());
 
         self::assertTrue($this->cartIsActive((int)$quote->getId()));
-        self::assertSame(ProposalInterface::STATUS_ACTIVATED, $this->rawStatus((int)$proposal->getEntityId()));
+        self::assertSame(ProposalInterface::STATUS_ENABLED, $this->rawStatus((int)$proposal->getEntityId()));
     }
 
     /**
@@ -268,7 +268,7 @@ class ProposalMaterializerTest extends ManagementIntegrationTestCase
             0.0001,
             'Before an address or carrier exists, base_grand_total IS the negotiated total.'
         );
-        self::assertSame(ProposalInterface::STATUS_ACTIVATED, $this->rawStatus((int)$proposal->getEntityId()));
+        self::assertSame(ProposalInterface::STATUS_ENABLED, $this->rawStatus((int)$proposal->getEntityId()));
     }
 
     /**
@@ -319,7 +319,7 @@ class ProposalMaterializerTest extends ManagementIntegrationTestCase
         /** @var Quote $quote */
         $quote = $this->materializer()->materialize((int)$proposal->getEntityId());
 
-        self::assertSame(ProposalInterface::STATUS_ACTIVATED, $this->rawStatus((int)$proposal->getEntityId()));
+        self::assertSame(ProposalInterface::STATUS_ENABLED, $this->rawStatus((int)$proposal->getEntityId()));
         self::assertEqualsWithDelta(
             0.0,
             (float)$quote->getShippingAddress()->getBaseDiscountAmount(),

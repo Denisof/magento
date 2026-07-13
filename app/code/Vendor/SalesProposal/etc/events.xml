@@ -12,7 +12,11 @@
     <event name="salesproposal_opened">
         <observer name="salesProposalAuditTrail" instance="Vendor\SalesProposal\Observer\AuditTrailObserver"/>
     </event>
-    <event name="salesproposal_activated">
+    <event name="salesproposal_enabled">
+        <observer name="salesProposalAuditTrail" instance="Vendor\SalesProposal\Observer\AuditTrailObserver"/>
+    </event>
+    <!-- enabled -> accepted: explicit disable or auto-demotion; the offer stays binding (revision 2). -->
+    <event name="salesproposal_disabled">
         <observer name="salesProposalAuditTrail" instance="Vendor\SalesProposal\Observer\AuditTrailObserver"/>
     </event>
     <event name="salesproposal_ordered">
@@ -30,7 +34,7 @@
     </event>
     <!--
         The lifecycle's exit (bolt 008): an order placed from a materialized quote closes its proposal
-        (activated -> ordered, through the state machine, which dispatches salesproposal_ordered — the
+        (enabled -> ordered, through the state machine, which dispatches salesproposal_ordered — the
         subscription above then audits it). Core fires this after the order has committed, on both the
         storefront and REST checkout paths; the observer no-ops in one cached indexed query for the
         overwhelming majority of orders that never had a proposal.

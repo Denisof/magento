@@ -7,7 +7,7 @@ namespace Vendor\SalesProposal\Test\Integration\Model\Materializer;
 use Magento\Quote\Api\CartManagementInterface;
 use Magento\Quote\Api\CartRepositoryInterface;
 use Magento\Quote\Model\Quote;
-use Vendor\SalesProposal\Model\Event\ProposalActivatedPayload;
+use Vendor\SalesProposal\Model\Event\ProposalEnabledPayload;
 use Vendor\SalesProposal\Test\Integration\Support\ManagementIntegrationTestCase;
 use Vendor\SalesProposal\Test\Integration\Support\PayloadSpyObserver;
 use Vendor\SalesProposalApi\Api\Data\FeeInterface;
@@ -24,7 +24,7 @@ use Vendor\SalesProposalApi\Api\ProposalRepositoryInterface;
  *
  * The properties under test are exactly the ones a unit test cannot prove: that a second enable leaves
  * ONE quote row in the database, that the active-cart flag really moves between real carts and back,
- * that the negotiated money on the re-activated cart is byte-identical to what was verified at first
+ * that the negotiated money on the re-enabled cart is byte-identical to what was verified at first
  * activation, and that a cart deleted the way Magento's own CleanExpiredQuotes cron would delete it is
  * rebuilt, relinked and re-verified — all without a second activation event, because no transition
  * happened (ADR-008).
@@ -52,7 +52,7 @@ class ReEnableTest extends ManagementIntegrationTestCase
     /**
      * Double-enable is convergence, not duplication (story 004 AC3 + the already-active no-op edge):
      * the second call returns the same quote, creates no second row, leaves the linkage untouched —
-     * and across BOTH calls exactly one salesproposal_activated is dispatched, because the second call
+     * and across BOTH calls exactly one salesproposal_enabled is dispatched, because the second call
      * transitions nothing.
      *
      * @magentoDataFixture Magento/Customer/_files/customer.php
@@ -65,7 +65,7 @@ class ReEnableTest extends ManagementIntegrationTestCase
         $this->actingAsCustomer($customerId);
 
         $spy = new PayloadSpyObserver();
-        $this->registerObserver([ProposalActivatedPayload::EVENT_NAME], $spy);
+        $this->registerObserver([ProposalEnabledPayload::EVENT_NAME], $spy);
 
         $proposal = $this->persistOpenProposal(
             $customerId,
@@ -81,7 +81,7 @@ class ReEnableTest extends ManagementIntegrationTestCase
 
         self::assertSame((int)$first->getId(), (int)$second->getId(), 'Re-enable must not build a second quote.');
         self::assertSame((string)$first->getId(), $this->rawColumn($proposalId, 'materialized_quote_id'));
-        self::assertSame(ProposalInterface::STATUS_ACTIVATED, $this->rawStatus($proposalId));
+        self::assertSame(ProposalInterface::STATUS_ENABLED, $this->rawStatus($proposalId));
         self::assertSame(
             $rowsAfterFirst,
             $this->countQuotesFor($customerId),
@@ -95,7 +95,7 @@ class ReEnableTest extends ManagementIntegrationTestCase
         self::assertTrue($this->cartIsActive((int)$second->getId()));
         self::assertCount(
             1,
-            $spy->getPayloadsFor(ProposalActivatedPayload::EVENT_NAME),
+            $spy->getPayloadsFor(ProposalEnabledPayload::EVENT_NAME),
             'The second enable transitions nothing, so it must announce nothing.'
         );
     }
@@ -137,7 +137,7 @@ class ReEnableTest extends ManagementIntegrationTestCase
         self::assertTrue($this->cartIsActive($materializedId));
         self::assertFalse($this->cartIsActive($regularCartId), 'The regular cart is kept, deactivated.');
         self::assertSame((string)$materializedId, $this->rawColumn($proposalId, 'materialized_quote_id'));
-        self::assertSame(ProposalInterface::STATUS_ACTIVATED, $this->rawStatus($proposalId));
+        self::assertSame(ProposalInterface::STATUS_ENABLED, $this->rawStatus($proposalId));
         self::assertSame(
             $before,
             $this->moneySnapshot($materializedId),
@@ -148,7 +148,7 @@ class ReEnableTest extends ManagementIntegrationTestCase
     /**
      * The gone-cart path (story 004 CORRECTED AC, ADR-013): the materialized quote is deleted the way
      * CleanExpiredQuotes would delete it; re-enable builds a FRESH quote, relinks the proposal, and the
-     * negotiated invariant verifies exactly as on first activation — while the status stays activated
+     * negotiated invariant verifies exactly as on first activation — while the status stays enabled
      * and no second activation event fires.
      *
      * @magentoDataFixture Magento/Customer/_files/customer.php
@@ -161,7 +161,7 @@ class ReEnableTest extends ManagementIntegrationTestCase
         $this->actingAsCustomer($customerId);
 
         $spy = new PayloadSpyObserver();
-        $this->registerObserver([ProposalActivatedPayload::EVENT_NAME], $spy);
+        $this->registerObserver([ProposalEnabledPayload::EVENT_NAME], $spy);
 
         $proposal = $this->persistOpenProposal(
             $customerId,
@@ -182,7 +182,7 @@ class ReEnableTest extends ManagementIntegrationTestCase
 
         self::assertNotSame($firstQuoteId, $rebuiltId, 'A vanished cart must be rebuilt, not resurrected.');
         self::assertSame((string)$rebuiltId, $this->rawColumn($proposalId, 'materialized_quote_id'));
-        self::assertSame(ProposalInterface::STATUS_ACTIVATED, $this->rawStatus($proposalId));
+        self::assertSame(ProposalInterface::STATUS_ENABLED, $this->rawStatus($proposalId));
         self::assertTrue($this->cartIsActive($rebuiltId));
         self::assertEqualsWithDelta(
             $grandTotal,
@@ -192,7 +192,7 @@ class ReEnableTest extends ManagementIntegrationTestCase
         );
         self::assertCount(
             1,
-            $spy->getPayloadsFor(ProposalActivatedPayload::EVENT_NAME),
+            $spy->getPayloadsFor(ProposalEnabledPayload::EVENT_NAME),
             'Re-materialization is not a transition and must not announce one.'
         );
     }

@@ -121,7 +121,7 @@ class EffectiveStatusProjectorTest extends TestCase
 
     /**
      * Expiry applies to open offers only (ADR-009). A draft with a stale date is not "expired" — it was
-     * never on the table — and a proposal that has already been activated, ordered, revoked or swept is
+     * never on the table — and a proposal that has already been enabled, ordered, revoked or swept is
      * past the question entirely. Reporting any of them as expired would tell the customer their live
      * order is dead.
      *
@@ -143,7 +143,7 @@ class EffectiveStatusProjectorTest extends TestCase
     {
         return [
             'a draft past its expiry was never on the table' => [ProposalInterface::STATUS_DRAFT],
-            'an activated proposal: the customer got there first' => [ProposalInterface::STATUS_ACTIVATED],
+            'an enabled proposal: the customer got there first' => [ProposalInterface::STATUS_ENABLED],
             'an ordered proposal is beyond expiry' => [ProposalInterface::STATUS_ORDERED],
             'a revoked proposal is already gone' => [ProposalInterface::STATUS_REVOKED],
             'an already-swept proposal is not expiring again' => [ProposalInterface::STATUS_EXPIRED],

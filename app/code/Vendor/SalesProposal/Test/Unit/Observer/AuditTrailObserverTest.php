@@ -12,10 +12,11 @@ use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use Vendor\SalesProposal\Model\Audit\AuditRecordBuilder;
 use Vendor\SalesProposal\Model\Event\AbstractProposalEventPayload;
-use Vendor\SalesProposal\Model\Event\ProposalActivatedPayload;
+use Vendor\SalesProposal\Model\Event\ProposalEnabledPayload;
 use Vendor\SalesProposal\Model\Event\ProposalModificationBlockedPayload;
 use Vendor\SalesProposal\Model\Proposal\TransitionContext;
 use Vendor\SalesProposal\Observer\AuditTrailObserver;
+use Vendor\SalesProposalApi\Api\Data\ProposalInterface;
 
 /**
  * The observer's contract is a context array on the audit channel, and — the part that matters when the
@@ -58,12 +59,13 @@ class AuditTrailObserverTest extends TestCase
      */
     public function testATransitionIsRecordedOnTheAuditChannelAsAContextArray(): void
     {
-        $payload = new ProposalActivatedPayload(
+        $payload = new ProposalEnabledPayload(
             7,
             TransitionContext::ACTOR_CUSTOMER,
             42,
             self::OCCURRED_AT,
-            31
+            31,
+            ProposalInterface::STATUS_OPEN
         );
 
         $this->auditLogger->expects($this->once())
@@ -72,7 +74,12 @@ class AuditTrailObserverTest extends TestCase
                 'audit',
                 [
                     'who' => 'customer:42',
-                    'what' => ['event' => 'salesproposal_activated', 'proposal_id' => 7, 'quote_id' => 31],
+                    'what' => [
+                        'event' => 'salesproposal_enabled',
+                        'proposal_id' => 7,
+                        'quote_id' => 31,
+                        'source_status' => 'open',
+                    ],
                     'when' => self::OCCURRED_AT,
                     'ip' => '203.0.113.9',
                     'result' => 'success',
@@ -80,7 +87,7 @@ class AuditTrailObserverTest extends TestCase
             );
         $this->logger->expects($this->never())->method('error');
 
-        $this->observer->execute($this->observerFor($payload, 'salesproposal_activated'));
+        $this->observer->execute($this->observerFor($payload, 'salesproposal_enabled'));
     }
 
     /**
@@ -126,13 +133,20 @@ class AuditTrailObserverTest extends TestCase
                 $reported = [$message, $context];
             });
 
-        $payload = new ProposalActivatedPayload(7, TransitionContext::ACTOR_CUSTOMER, 42, self::OCCURRED_AT, 31);
+        $payload = new ProposalEnabledPayload(
+            7,
+            TransitionContext::ACTOR_CUSTOMER,
+            42,
+            self::OCCURRED_AT,
+            31,
+            ProposalInterface::STATUS_OPEN
+        );
 
         // No expectException: not throwing is the whole assertion.
-        $this->observer->execute($this->observerFor($payload, 'salesproposal_activated'));
+        $this->observer->execute($this->observerFor($payload, 'salesproposal_enabled'));
 
         $this->assertSame('Sales proposal audit line could not be written.', $reported[0]);
-        $this->assertSame('salesproposal_activated', $reported[1]['event']);
+        $this->assertSame('salesproposal_enabled', $reported[1]['event']);
         $this->assertInstanceOf(\RuntimeException::class, $reported[1]['exception']);
     }
 
@@ -145,7 +159,7 @@ class AuditTrailObserverTest extends TestCase
         $this->auditLogger->expects($this->never())->method('info');
         $this->logger->expects($this->once())->method('error');
 
-        $this->observer->execute($this->observerFor(null, 'salesproposal_activated'));
+        $this->observer->execute($this->observerFor(null, 'salesproposal_enabled'));
     }
 
     /**

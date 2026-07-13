@@ -168,11 +168,11 @@ abstract class QuoteTotalsIntegrationTestCase extends ProposalIntegrationTestCas
         $proposal->setName('Totals fixture');
         $proposal->setCustomerId(self::CUSTOMER_ID);
         $proposal->setStoreId(1);
-        $proposal->setStatus(ProposalInterface::STATUS_ACTIVATED);
+        $proposal->setStatus(ProposalInterface::STATUS_ENABLED);
         $proposal->setCurrencyCode('USD');
         $proposal->setCreatedById(1);
         $proposal->setCreatedByType('admin');
-        $proposal->setActivatedAt($this->utc());
+        $proposal->setEnabledAt($this->utc());
         $proposal->setMaterializedQuoteId((int)$quote->getId());
 
         $proposal->setItems(array_map(

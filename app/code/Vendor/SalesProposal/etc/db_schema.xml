@@ -29,8 +29,9 @@
                 comment="Expiry moment in UTC, written by the domain"/>
         <column xsi:type="timestamp" name="terms_accepted_at" on_update="false" nullable="true"
                 comment="Terms and conditions acceptance moment in UTC, written by the domain"/>
-        <column xsi:type="timestamp" name="activated_at" on_update="false" nullable="true"
-                comment="Activation moment in UTC, written by the domain"/>
+        <column xsi:type="timestamp" name="enabled_at" on_update="false" nullable="true"
+                onCreate="migrateDataFrom(activated_at)"
+                comment="First enablement moment in UTC, written by the domain"/>
         <column xsi:type="json" name="custom_fees" nullable="true"
                 comment="Custom fees as an array of label/amount/tax_class_id objects (ADR-002)"/>
         <column xsi:type="decimal" name="grand_total" scale="4" precision="20" unsigned="false" nullable="false"

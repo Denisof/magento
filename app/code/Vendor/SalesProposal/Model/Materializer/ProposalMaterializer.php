@@ -21,7 +21,7 @@ use Vendor\SalesProposalApi\Api\ProposalRepositoryInterface;
 
 /**
  * Turns an accepted offer into a native Magento cart the customer can pay through, without letting the
- * negotiated money move by a cent — converges an already-activated one — or leaves nothing behind at
+ * negotiated money move by a cent — converges an already-accepted or enabled one — or leaves nothing behind at
  * all.
  *
  * A coordinator: the pre-flight gates, the core quote calls, the cart switch and the equality check
@@ -46,7 +46,7 @@ use Vendor\SalesProposalApi\Api\ProposalRepositoryInterface;
  * the customer's previous cart active and usable.
  *
  * One bounded deviation from ADR-007 is accepted by design gate: StateMachine::transition dispatches
- * salesproposal_activated immediately after its nested save, which is before this outer commit(). The
+ * salesproposal_enabled immediately after its nested save, which is before this outer commit(). The
  * residual window is one statement wide — only a failure of the final commit could make the event a lie
  * — and atomicity wins over strict dispatch-after-commit, because a half-materialized quote is a
  * security hole, not a lost record. See ddd-02 ADR-candidate 1.
@@ -86,7 +86,11 @@ class ProposalMaterializer implements MaterializerInterface
     {
         $proposal = $this->proposalRepository->get($proposalId);
 
-        if ($proposal->getStatus() === ProposalInterface::STATUS_ACTIVATED) {
+        // Revision-2 interim (ADR-015 amendment, substitution rule): the old single `activated`
+        // status covered both post-acceptance states, so BOTH converge here for now — bolt 019
+        // replaces this wrapping with the real accepted -> enabled transition.
+        $postAcceptance = [ProposalInterface::STATUS_ENABLED, ProposalInterface::STATUS_ACCEPTED];
+        if (in_array($proposal->getStatus(), $postAcceptance, true)) {
             $quote = $this->loadMaterializedQuote($proposal);
 
             return $quote !== null
@@ -106,7 +110,7 @@ class ProposalMaterializer implements MaterializerInterface
             $this->persistVerifiedTotals($quote);
             $this->stateMachine->transition(
                 $proposal,
-                ProposalInterface::STATUS_ACTIVATED,
+                ProposalInterface::STATUS_ENABLED,
                 $this->actorResolver->resolve()
             );
             $connection->commit();
@@ -121,11 +125,11 @@ class ProposalMaterializer implements MaterializerInterface
     }
 
     /**
-     * Load the quote an activated proposal is linked to, or report that it is gone.
+     * Load the quote a post-acceptance proposal is linked to, or report that it is gone.
      *
      * A missing quote is not an anomaly to die on: Magento's CleanExpiredQuotes cron deletes old quote
      * rows on a schedule, so "the cart is still there" is not an assumption this flow may make
-     * (ADR-013). A null linkage on an activated proposal is impossible by construction — the state
+     * (ADR-013). A null linkage on a post-acceptance proposal is impossible by construction — the state
      * machine only activates after the link is saved — but is converged through the same
      * re-materialize path rather than trusted.
      */
@@ -177,11 +181,11 @@ class ProposalMaterializer implements MaterializerInterface
     }
 
     /**
-     * Re-enable, vanished cart: build a fresh quote for the still-activated proposal and relink it.
+     * Re-enable, vanished cart: build a fresh quote for the still-accepted (or enabled) proposal and relink it.
      *
      * Bolt 007's transaction minus the transition: gates 3-5 (currency, tax-exclusive, salability —
      * status and expiry are first-activation questions, ADR-009), then build, relink, verify, commit.
-     * The proposal is already activated, and ADR-008 forbids pretending otherwise, so no status write
+     * The proposal is already past acceptance, and ADR-008 forbids pretending otherwise, so no status write
      * and no activation event. A failure restores the original (dangling) linkage in memory so the
      * object never claims a link the database does not hold.
      */
@@ -244,7 +248,7 @@ class ProposalMaterializer implements MaterializerInterface
      * ($restoreQuoteId — null on first activation, the old dangling id on a failed re-materialization)
      * so memory and database agree in both paths; invalidate() closes the private map key the object
      * cannot reach. The operational failure is logged; the audit trail is untouched, because nothing
-     * was activated.
+     * was enabled.
      */
     private function onRollback(ProposalInterface $proposal, \Throwable $cause, ?int $restoreQuoteId): void
     {

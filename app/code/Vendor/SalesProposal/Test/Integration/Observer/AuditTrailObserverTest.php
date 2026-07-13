@@ -228,15 +228,15 @@ class AuditTrailObserverTest extends ProposalIntegrationTestCase
         $proposal = $this->createProposal([ProposalInterface::STATUS => ProposalInterface::STATUS_OPEN]);
         $proposalId = (int)$proposal->getEntityId();
 
-        $activated = $this->stateMachine->transition(
+        $enabled = $this->stateMachine->transition(
             $proposal,
-            ProposalInterface::STATUS_ACTIVATED,
+            ProposalInterface::STATUS_ENABLED,
             TransitionContext::customer(42)
         );
 
-        self::assertSame(ProposalInterface::STATUS_ACTIVATED, $activated->getStatus());
+        self::assertSame(ProposalInterface::STATUS_ENABLED, $enabled->getStatus());
         self::assertSame(
-            ProposalInterface::STATUS_ACTIVATED,
+            ProposalInterface::STATUS_ENABLED,
             $this->rawStatus($proposalId),
             'The transition must have committed even though its audit line could not be written.'
         );

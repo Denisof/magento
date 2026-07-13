@@ -412,7 +412,7 @@ class ProposalManagementTest extends TestCase
             'create: currency code' => [$create, 'setCurrencyCode'],
             'create: materialized quote id' => [$create, 'setMaterializedQuoteId'],
             'create: order id' => [$create, 'setOrderId'],
-            'create: activated at' => [$create, 'setActivatedAt'],
+            'create: enabled at' => [$create, 'setEnabledAt'],
             'create: terms accepted at' => [$create, 'setTermsAcceptedAt'],
             'item: row total' => [$item, 'setRowTotal'],
             'item: proposal id' => [$item, 'setProposalId'],
@@ -643,7 +643,7 @@ class ProposalManagementTest extends TestCase
     {
         return [
             'open' => [ProposalInterface::STATUS_OPEN],
-            'activated' => [ProposalInterface::STATUS_ACTIVATED],
+            'enabled' => [ProposalInterface::STATUS_ENABLED],
             'ordered' => [ProposalInterface::STATUS_ORDERED],
             'revoked' => [ProposalInterface::STATUS_REVOKED],
             'expired' => [ProposalInterface::STATUS_EXPIRED],

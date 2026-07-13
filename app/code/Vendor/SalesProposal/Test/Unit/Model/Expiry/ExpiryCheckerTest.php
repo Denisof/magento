@@ -72,8 +72,8 @@ class ExpiryCheckerTest extends TestCase
                 '2020-01-01 00:00:00',
                 false,
             ],
-            'an activated proposal is not expiring: the customer got there first' => [
-                ProposalInterface::STATUS_ACTIVATED,
+            'an enabled proposal is not expiring: the customer got there first' => [
+                ProposalInterface::STATUS_ENABLED,
                 '2020-01-01 00:00:00',
                 false,
             ],

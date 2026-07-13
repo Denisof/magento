@@ -18,7 +18,7 @@ use Magento\Quote\Api\Data\CartInterface;
 interface MaterializerInterface
 {
     /**
-     * Build the native quote for an activated proposal and link it to the aggregate.
+     * Build the native quote for an enabled proposal and link it to the aggregate.
      *
      * The resulting quote is the materialized quote: it is locked against mutation from that moment
      * on, and the proposal carries its identifier.

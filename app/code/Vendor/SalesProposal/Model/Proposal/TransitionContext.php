@@ -30,6 +30,8 @@ final class TransitionContext
     public const META_ORDER_ID = 'order_id';
     public const META_QUOTE_ID = 'quote_id';
     public const META_OPERATION = 'operation';
+    public const META_AUTO_DEMOTED = 'auto_demoted';
+    public const META_SUPERSEDED_BY_PROPOSAL_ID = 'superseded_by_proposal_id';
     /**#@-*/
 
     /**
@@ -134,6 +136,24 @@ final class TransitionContext
         $operation = $this->metadata[self::META_OPERATION] ?? null;
 
         return is_scalar($operation) ? (string)$operation : null;
+    }
+
+    /**
+     * Whether an enabled -> accepted move is an auto-demotion (another proposal is being enabled)
+     * rather than an explicit disable. False when the key is absent, so every existing caller keeps
+     * meaning "explicit".
+     */
+    public function isAutoDemoted(): bool
+    {
+        return ($this->metadata[self::META_AUTO_DEMOTED] ?? false) === true;
+    }
+
+    /**
+     * Get the proposal whose enablement caused this auto-demotion, when there is one.
+     */
+    public function getSupersededByProposalId(): ?int
+    {
+        return $this->intMetadata(self::META_SUPERSEDED_BY_PROPOSAL_ID);
     }
 
     /**

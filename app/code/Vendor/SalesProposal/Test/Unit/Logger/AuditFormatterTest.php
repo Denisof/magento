@@ -28,7 +28,7 @@ class AuditFormatterTest extends TestCase
     {
         $line = $this->formatter->format($this->record([
             'who' => 'customer:42',
-            'what' => ['event' => 'salesproposal_activated', 'proposal_id' => 7, 'quote_id' => 31],
+            'what' => ['event' => 'salesproposal_enabled', 'proposal_id' => 7, 'quote_id' => 31],
             'when' => '2026-07-12T01:25:00+00:00',
             'ip' => '203.0.113.9',
             'result' => 'success',
@@ -40,7 +40,7 @@ class AuditFormatterTest extends TestCase
         $decoded = json_decode(trim($line), true, 512, JSON_THROW_ON_ERROR);
         $this->assertSame(['who', 'what', 'when', 'ip', 'result'], array_keys($decoded));
         $this->assertSame('customer:42', $decoded['who']);
-        $this->assertSame('salesproposal_activated', $decoded['what']['event']);
+        $this->assertSame('salesproposal_enabled', $decoded['what']['event']);
     }
 
     /**

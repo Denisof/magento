@@ -11,6 +11,7 @@
             "expires_at": true,
             "terms_accepted_at": true,
             "activated_at": true,
+            "enabled_at": true,
             "custom_fees": true,
             "grand_total": true,
             "materialized_quote_id": true,

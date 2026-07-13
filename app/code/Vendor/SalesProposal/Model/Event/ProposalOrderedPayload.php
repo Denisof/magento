@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Vendor\SalesProposal\Model\Event;
 
 /**
- * An order has been placed from the materialized quote: activated -> ordered.
+ * An order has been placed from the materialized quote: enabled -> ordered.
  */
 final class ProposalOrderedPayload extends AbstractProposalEventPayload
 {

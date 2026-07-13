@@ -161,7 +161,7 @@ class ActivationPreflightTest extends TestCase
     {
         return [
             'draft' => [ProposalInterface::STATUS_DRAFT],
-            'activated' => [ProposalInterface::STATUS_ACTIVATED],
+            'enabled' => [ProposalInterface::STATUS_ENABLED],
             'ordered' => [ProposalInterface::STATUS_ORDERED],
             'revoked' => [ProposalInterface::STATUS_REVOKED],
             'expired' => [ProposalInterface::STATUS_EXPIRED],
@@ -244,7 +244,7 @@ class ActivationPreflightTest extends TestCase
 
         $proposal = $this->proposal(
             [$this->item('sku-a', 2.0)],
-            ProposalInterface::STATUS_ACTIVATED
+            ProposalInterface::STATUS_ENABLED
         );
 
         $this->preflight->assertCanRematerialize($proposal);
@@ -260,7 +260,7 @@ class ActivationPreflightTest extends TestCase
 
         $proposal = $this->proposal(
             [$this->item('sku-a', 1.0)],
-            ProposalInterface::STATUS_ACTIVATED,
+            ProposalInterface::STATUS_ENABLED,
             'EUR'
         );
 
@@ -283,7 +283,7 @@ class ActivationPreflightTest extends TestCase
 
         $proposal = $this->proposal(
             [$this->item('dead-sku', 2.0)],
-            ProposalInterface::STATUS_ACTIVATED
+            ProposalInterface::STATUS_ENABLED
         );
 
         try {

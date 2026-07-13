@@ -26,7 +26,7 @@ use Vendor\SalesProposalApi\Api\ProposalRepositoryInterface;
  * The observer decides nothing about the lifecycle: it resolves the proposal by the quote's id — one
  * indexed, request-cached lookup, and the negative answer is cached too, so the vast majority of
  * orders (never negotiated) pay almost nothing — and hands the close to the StateMachine, the sole
- * status writer. The machine validates activated -> ordered, stamps order_id from the context, saves,
+ * status writer. The machine validates enabled -> ordered, stamps order_id from the context, saves,
  * dispatches salesproposal_ordered exactly once, and the audit observer writes the line. Nothing here
  * writes a status field or dispatches a lifecycle event.
  *

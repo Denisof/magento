@@ -214,7 +214,7 @@ abstract class ProposalIntegrationTestCase extends TestCase
         $proposal->setCreatedByType($data[ProposalInterface::CREATED_BY_TYPE] ?? 'admin');
         $proposal->setCustomerReference($data[ProposalInterface::CUSTOMER_REFERENCE] ?? null);
         $proposal->setExpiresAt($data[ProposalInterface::EXPIRES_AT] ?? null);
-        $proposal->setActivatedAt($data[ProposalInterface::ACTIVATED_AT] ?? null);
+        $proposal->setEnabledAt($data[ProposalInterface::ENABLED_AT] ?? null);
         $proposal->setMaterializedQuoteId($data[ProposalInterface::MATERIALIZED_QUOTE_ID] ?? null);
         $proposal->setOrderId($data[ProposalInterface::ORDER_ID] ?? null);
 

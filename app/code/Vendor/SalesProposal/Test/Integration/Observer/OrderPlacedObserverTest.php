@@ -30,7 +30,7 @@ use Vendor\SalesProposalApi\Api\ProposalRepositoryInterface;
  * survive Magento's own quote-to-order conversion to the cent, that the transition rides the real
  * state machine (order_id stamped, salesproposal_ordered dispatched exactly once, audit line written),
  * and that the lock releases NATURALLY — the guard simply stops refusing once the proposal has left
- * activated, with no unlock code anywhere to run.
+ * enabled, with no unlock code anywhere to run.
  *
  * @magentoDbIsolation enabled
  * @magentoAppIsolation enabled
@@ -147,7 +147,7 @@ class OrderPlacedObserverTest extends ManagementIntegrationTestCase
         );
 
         // The lock released naturally (story 005 AC3): the quote is inactive, and the guard — which
-        // derives the lock from the *activated* status (ADR-015) — no longer refuses it. There is no
+        // derives the lock from the post-acceptance statuses (ADR-015 as amended) — no longer refuses it. There is no
         // unlock step to assert because none exists.
         self::assertFalse((bool)$this->cartRepository->get($quoteId)->getIsActive());
         $this->objectManager->get(CartLockGuardInterface::class)->assertMutable($quoteId, 'post-order probe');

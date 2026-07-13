@@ -40,7 +40,7 @@ interface ProposalInterface extends ExtensibleDataInterface
     public const CUSTOMER_REFERENCE = 'customer_reference';
     public const EXPIRES_AT = 'expires_at';
     public const TERMS_ACCEPTED_AT = 'terms_accepted_at';
-    public const ACTIVATED_AT = 'activated_at';
+    public const ENABLED_AT = 'enabled_at';
     public const GRAND_TOTAL = 'grand_total';
     public const MATERIALIZED_QUOTE_ID = 'materialized_quote_id';
     public const ORDER_ID = 'order_id';
@@ -55,12 +55,15 @@ interface ProposalInterface extends ExtensibleDataInterface
     /**#@+
      * Proposal lifecycle statuses.
      *
-     * Legal transitions: draft -> open -> activated -> ordered; revoked from draft or open;
-     * expired from open.
+     * Legal transitions: draft -> open -> enabled -> ordered; enabled <-> accepted (disable /
+     * re-enable); revoked from draft or open; expired from open. 'enabled' means this proposal's
+     * materialized cart IS the customer's active cart (at most one per customer); 'accepted' means
+     * the terms are signed and the offer is binding, but its kept cart is not the active one.
      */
     public const STATUS_DRAFT = 'draft';
     public const STATUS_OPEN = 'open';
-    public const STATUS_ACTIVATED = 'activated';
+    public const STATUS_ENABLED = 'enabled';
+    public const STATUS_ACCEPTED = 'accepted';
     public const STATUS_ORDERED = 'ordered';
     public const STATUS_REVOKED = 'revoked';
     public const STATUS_EXPIRED = 'expired';
@@ -216,19 +219,21 @@ interface ProposalInterface extends ExtensibleDataInterface
     public function setTermsAcceptedAt(?string $termsAcceptedAt): ProposalInterface;
 
     /**
-     * Get the moment the proposal was activated, i.e. materialized into a native quote.
+     * Get the moment the proposal was first enabled, i.e. materialized into a native quote.
+     *
+     * Written once, at open -> enabled; disable/re-enable cycles never touch it.
      *
      * @return string|null UTC timestamp, 'Y-m-d H:i:s'.
      */
-    public function getActivatedAt(): ?string;
+    public function getEnabledAt(): ?string;
 
     /**
-     * Set the activation moment.
+     * Set the first-enablement moment.
      *
-     * @param string|null $activatedAt UTC timestamp, 'Y-m-d H:i:s'.
+     * @param string|null $enabledAt UTC timestamp, 'Y-m-d H:i:s'.
      * @return $this
      */
-    public function setActivatedAt(?string $activatedAt): ProposalInterface;
+    public function setEnabledAt(?string $enabledAt): ProposalInterface;
 
     /**
      * Get the fee-inclusive grand total in base currency.
@@ -248,7 +253,9 @@ interface ProposalInterface extends ExtensibleDataInterface
     /**
      * Get the identifier of the native quote this proposal materialized into.
      *
-     * Set if and only if the status is activated or ordered.
+     * Set if and only if the status is enabled, accepted, or ordered. On an accepted proposal
+     * the link may be dead (Magento deletes old quotes on a schedule — ADR-013); re-enable
+     * converges it by re-materializing.
      *
      * @return int|null
      */

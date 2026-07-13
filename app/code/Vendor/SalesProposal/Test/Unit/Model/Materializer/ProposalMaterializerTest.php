@@ -90,7 +90,7 @@ class ProposalMaterializerTest extends TestCase
     private ProposalInterface $proposal;
 
     /**
-     * The stored status the proposal mock reports; re-enable tests flip it to activated.
+     * The stored status the proposal mock reports; re-enable tests flip it to enabled.
      */
     private string $proposalStatus = ProposalInterface::STATUS_OPEN;
 
@@ -174,9 +174,9 @@ class ProposalMaterializerTest extends TestCase
             'The verified fee-inclusive totals are persisted before the transition, inside the transaction.'
         );
         self::assertSame(
-            ProposalInterface::STATUS_ACTIVATED,
+            ProposalInterface::STATUS_ENABLED,
             $this->transitionTarget,
-            'The status must be written only via a transition to activated.'
+            'The status must be written only via a transition to enabled.'
         );
     }
 
@@ -282,7 +282,7 @@ class ProposalMaterializerTest extends TestCase
      */
     public function testReEnableSwitchesTheExistingCartAndTouchesNothingElse(): void
     {
-        $this->proposalStatus = ProposalInterface::STATUS_ACTIVATED;
+        $this->proposalStatus = ProposalInterface::STATUS_ENABLED;
         $this->linkedQuoteId = self::QUOTE_ID;
         $this->cartRepository->method('get')->with(self::QUOTE_ID)->willReturn($this->quote);
 
@@ -308,11 +308,11 @@ class ProposalMaterializerTest extends TestCase
     /**
      * Re-enable, cart gone (story 004 corrected AC, ADR-013): a fresh quote is re-materialized through
      * the reduced preflight (gates 3-5), relinked and re-verified — still with NO transition and no
-     * activation event, because the proposal is already activated.
+     * activation event, because the proposal is already enabled.
      */
     public function testReEnableWithAGoneCartRematerializesWithoutATransition(): void
     {
-        $this->proposalStatus = ProposalInterface::STATUS_ACTIVATED;
+        $this->proposalStatus = ProposalInterface::STATUS_ENABLED;
         $this->linkedQuoteId = self::OLD_QUOTE_ID;
         $this->cartRepository->method('get')->with(self::OLD_QUOTE_ID)
             ->willThrowException(new NoSuchEntityException(__('cleaned by cron')));
@@ -343,7 +343,7 @@ class ProposalMaterializerTest extends TestCase
      */
     public function testAFailedRematerializationRestoresTheOriginalLinkage(): void
     {
-        $this->proposalStatus = ProposalInterface::STATUS_ACTIVATED;
+        $this->proposalStatus = ProposalInterface::STATUS_ENABLED;
         $this->linkedQuoteId = self::OLD_QUOTE_ID;
         $this->cartRepository->method('get')->with(self::OLD_QUOTE_ID)
             ->willThrowException(new NoSuchEntityException(__('cleaned by cron')));

@@ -13,8 +13,8 @@ use Vendor\SalesProposalApi\Api\ProposalRepositoryInterface;
 /**
  * The observer that proves ADR-007: it goes back to the database while the event is being handled.
  *
- * ADR-007 says a listener that hears salesproposal_activated must be able to load the proposal and
- * find it activated — dispatching before the save would hand observers a status that does not exist
+ * ADR-007 says a listener that hears salesproposal_enabled must be able to load the proposal and
+ * find it enabled — dispatching before the save would hand observers a status that does not exist
  * yet. The only way to prove that ordering is to have an observer re-read the row *during* the
  * dispatch, which is what this one does: once straight from the table, and once through a repository
  * whose identity map is cold, so neither answer can be an echo of the in-memory object the state
@@ -53,13 +53,13 @@ class DatabaseReloadSpyObserver implements ObserverInterface
         $connection = $this->resource->getConnection();
         $row = $connection->fetchRow(
             $connection->select()
-                ->from($this->resource->getTableName('sales_proposal'), ['status', 'activated_at', 'order_id'])
+                ->from($this->resource->getTableName('sales_proposal'), ['status', 'enabled_at', 'order_id'])
                 ->where('entity_id = ?', $payload->getProposalId())
         );
 
         $this->observed = [
             'column_status' => isset($row['status']) ? (string)$row['status'] : null,
-            'column_activated_at' => isset($row['activated_at']) ? (string)$row['activated_at'] : null,
+            'column_enabled_at' => isset($row['enabled_at']) ? (string)$row['enabled_at'] : null,
             'column_order_id' => isset($row['order_id']) ? (string)$row['order_id'] : null,
             'repository_status' => $this->coldRepository->get($payload->getProposalId())->getStatus(),
         ];

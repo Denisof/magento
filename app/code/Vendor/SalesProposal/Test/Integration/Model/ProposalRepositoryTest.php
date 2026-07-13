@@ -123,7 +123,7 @@ class ProposalRepositoryTest extends TestCase
                 ProposalInterface::CUSTOMER_REFERENCE => 'PO-4711',
                 ProposalInterface::EXPIRES_AT => '2026-12-31 23:59:59',
                 ProposalInterface::TERMS_ACCEPTED_AT => '2026-07-01 10:15:30',
-                ProposalInterface::ACTIVATED_AT => '2026-07-02 08:00:00',
+                ProposalInterface::ENABLED_AT => '2026-07-02 08:00:00',
                 ProposalInterface::MATERIALIZED_QUOTE_ID => 4242,
                 ProposalInterface::ORDER_ID => 777,
                 ProposalInterface::CREATED_BY_ID => 3,
@@ -150,7 +150,7 @@ class ProposalRepositoryTest extends TestCase
         self::assertSame('PO-4711', $loaded->getCustomerReference());
         self::assertSame('2026-12-31 23:59:59', $loaded->getExpiresAt());
         self::assertSame('2026-07-01 10:15:30', $loaded->getTermsAcceptedAt());
-        self::assertSame('2026-07-02 08:00:00', $loaded->getActivatedAt());
+        self::assertSame('2026-07-02 08:00:00', $loaded->getEnabledAt());
         self::assertSame(4242, $loaded->getMaterializedQuoteId());
         self::assertSame(777, $loaded->getOrderId());
         self::assertSame(3, $loaded->getCreatedById());
@@ -206,7 +206,7 @@ class ProposalRepositoryTest extends TestCase
         self::assertNull($loaded->getCustomerReference());
         self::assertNull($loaded->getExpiresAt());
         self::assertNull($loaded->getTermsAcceptedAt());
-        self::assertNull($loaded->getActivatedAt());
+        self::assertNull($loaded->getEnabledAt());
         self::assertNull($loaded->getMaterializedQuoteId());
         self::assertNull($loaded->getOrderId());
         self::assertSame([], $loaded->getFees());
@@ -629,7 +629,7 @@ class ProposalRepositoryTest extends TestCase
             [
                 ProposalInterface::CUSTOMER_ID => self::CUSTOMER_A,
                 ProposalInterface::MATERIALIZED_QUOTE_ID => $quoteId,
-                ProposalInterface::STATUS => ProposalInterface::STATUS_ACTIVATED,
+                ProposalInterface::STATUS => ProposalInterface::STATUS_ENABLED,
             ],
             [['sku' => 'LINKED', 'qty' => 2.0, 'price' => 12.5, 'sort' => 0]]
         );
@@ -767,7 +767,7 @@ class ProposalRepositoryTest extends TestCase
         $proposal = $this->createProposal(
             [
                 ProposalInterface::CUSTOMER_ID => self::CUSTOMER_A,
-                ProposalInterface::STATUS => ProposalInterface::STATUS_ACTIVATED,
+                ProposalInterface::STATUS => ProposalInterface::STATUS_ENABLED,
                 ProposalInterface::MATERIALIZED_QUOTE_ID => $quoteId,
             ],
             [['sku' => 'LOCKED', 'qty' => 1.0, 'price' => 99.0, 'sort' => 0]]
@@ -796,7 +796,7 @@ class ProposalRepositoryTest extends TestCase
         $proposal = $this->createProposal(
             [
                 ProposalInterface::CUSTOMER_ID => self::CUSTOMER_A,
-                ProposalInterface::STATUS => ProposalInterface::STATUS_ACTIVATED,
+                ProposalInterface::STATUS => ProposalInterface::STATUS_ENABLED,
                 ProposalInterface::MATERIALIZED_QUOTE_ID => 999999,
             ],
             [['sku' => 'ORPHAN', 'qty' => 1.0, 'price' => 10.0, 'sort' => 0]]
@@ -1051,7 +1051,7 @@ class ProposalRepositoryTest extends TestCase
         $proposal->setCustomerReference($data[ProposalInterface::CUSTOMER_REFERENCE] ?? null);
         $proposal->setExpiresAt($data[ProposalInterface::EXPIRES_AT] ?? null);
         $proposal->setTermsAcceptedAt($data[ProposalInterface::TERMS_ACCEPTED_AT] ?? null);
-        $proposal->setActivatedAt($data[ProposalInterface::ACTIVATED_AT] ?? null);
+        $proposal->setEnabledAt($data[ProposalInterface::ENABLED_AT] ?? null);
         $proposal->setMaterializedQuoteId($data[ProposalInterface::MATERIALIZED_QUOTE_ID] ?? null);
         $proposal->setOrderId($data[ProposalInterface::ORDER_ID] ?? null);
 

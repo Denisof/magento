@@ -10,7 +10,8 @@ use Magento\Framework\Stdlib\DateTime\DateTime;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Vendor\SalesProposal\Model\Event\AbstractProposalEventPayload;
-use Vendor\SalesProposal\Model\Event\ProposalActivatedPayload;
+use Vendor\SalesProposal\Model\Event\ProposalDisabledPayload;
+use Vendor\SalesProposal\Model\Event\ProposalEnabledPayload;
 use Vendor\SalesProposal\Model\Event\ProposalExpiredPayload;
 use Vendor\SalesProposal\Model\Event\ProposalOpenedPayload;
 use Vendor\SalesProposal\Model\Event\ProposalOrderedPayload;
@@ -24,8 +25,8 @@ use Vendor\SalesProposalApi\Api\ProposalRepositoryInterface;
 
 /**
  * The state machine is the one class whose bugs are invisible until they are expensive, so it is
- * tested exhaustively rather than representatively: every one of the 36 source x target pairs is
- * asserted, including all six self-transitions (ADR-008 — they must throw like any other illegal move).
+ * tested exhaustively rather than representatively: every one of the 49 source x target pairs is
+ * asserted, including all seven self-transitions (ADR-008 — they must throw like any other illegal move).
  *
  * The other load-bearing assertion is negative: when persistence fails, the event manager is expected
  * never() to be called. An event that announces a transition the database refused is the worst failure
@@ -70,8 +71,8 @@ class StateMachineTest extends TestCase
     }
 
     /**
-     * Every source x target pair in the lifecycle: the six legal moves commit and announce themselves,
-     * the other thirty are refused and change nothing.
+     * Every source x target pair in the lifecycle: the eight legal moves commit and announce
+     * themselves, the other forty-one are refused and change nothing.
      *
      * @dataProvider transitionMatrixProvider
      */
@@ -100,7 +101,11 @@ class StateMachineTest extends TestCase
     }
 
     /**
-     * The complete matrix: 6 statuses x 6 targets = 36 pairs, none of them untested.
+     * The complete matrix: 7 statuses x 7 targets = 49 pairs, none of them untested.
+     *
+     * The bidirectional pair enabled <-> accepted is the revision-2 addition; accepted deliberately
+     * reaches NOTHING but enabled — not ordered (checkout needs the cart active), not revoked (the
+     * customer signed; the offer is binding), not expired (an accepted offer does not lapse).
      *
      * @return array<string, array{0: string, 1: string, 2: bool}>
      */
@@ -112,11 +117,15 @@ class StateMachineTest extends TestCase
                 ProposalInterface::STATUS_REVOKED,
             ],
             ProposalInterface::STATUS_OPEN => [
-                ProposalInterface::STATUS_ACTIVATED,
+                ProposalInterface::STATUS_ENABLED,
                 ProposalInterface::STATUS_REVOKED,
                 ProposalInterface::STATUS_EXPIRED,
             ],
-            ProposalInterface::STATUS_ACTIVATED => [ProposalInterface::STATUS_ORDERED],
+            ProposalInterface::STATUS_ENABLED => [
+                ProposalInterface::STATUS_ACCEPTED,
+                ProposalInterface::STATUS_ORDERED,
+            ],
+            ProposalInterface::STATUS_ACCEPTED => [ProposalInterface::STATUS_ENABLED],
             ProposalInterface::STATUS_ORDERED => [],
             ProposalInterface::STATUS_REVOKED => [],
             ProposalInterface::STATUS_EXPIRED => [],
@@ -234,14 +243,26 @@ class StateMachineTest extends TestCase
                 'salesproposal_opened',
                 ProposalOpenedPayload::class,
             ],
-            'activated' => [
+            'enabled first time' => [
                 ProposalInterface::STATUS_OPEN,
-                ProposalInterface::STATUS_ACTIVATED,
-                'salesproposal_activated',
-                ProposalActivatedPayload::class,
+                ProposalInterface::STATUS_ENABLED,
+                'salesproposal_enabled',
+                ProposalEnabledPayload::class,
+            ],
+            're-enabled' => [
+                ProposalInterface::STATUS_ACCEPTED,
+                ProposalInterface::STATUS_ENABLED,
+                'salesproposal_enabled',
+                ProposalEnabledPayload::class,
+            ],
+            'disabled' => [
+                ProposalInterface::STATUS_ENABLED,
+                ProposalInterface::STATUS_ACCEPTED,
+                'salesproposal_disabled',
+                ProposalDisabledPayload::class,
             ],
             'ordered' => [
-                ProposalInterface::STATUS_ACTIVATED,
+                ProposalInterface::STATUS_ENABLED,
                 ProposalInterface::STATUS_ORDERED,
                 'salesproposal_ordered',
                 ProposalOrderedPayload::class,
@@ -270,15 +291,15 @@ class StateMachineTest extends TestCase
     /**
      * The aggregate records when it was materialized, from the injected clock — never date().
      */
-    public function testActivationStampsActivatedAt(): void
+    public function testFirstEnablementStampsEnabledAt(): void
     {
         $proposal = $this->proposal(ProposalInterface::STATUS_OPEN);
-        $proposal->expects($this->once())->method('setActivatedAt')->with(self::NOW);
+        $proposal->expects($this->once())->method('setEnabledAt')->with(self::NOW);
         $this->proposalRepository->method('save')->willReturn($proposal);
 
         $this->stateMachine->transition(
             $proposal,
-            ProposalInterface::STATUS_ACTIVATED,
+            ProposalInterface::STATUS_ENABLED,
             TransitionContext::customer(42)
         );
     }
@@ -288,7 +309,7 @@ class StateMachineTest extends TestCase
      */
     public function testOrderingStampsOrderIdFromContext(): void
     {
-        $proposal = $this->proposal(ProposalInterface::STATUS_ACTIVATED);
+        $proposal = $this->proposal(ProposalInterface::STATUS_ENABLED);
         $proposal->expects($this->once())->method('setOrderId')->with(1234);
         $proposal->method('getOrderId')->willReturn(1234);
         $this->proposalRepository->method('save')->willReturn($proposal);
@@ -313,7 +334,7 @@ class StateMachineTest extends TestCase
      * Activation carries the quote the proposal materialized into — the materializer has already
      * linked it by the time the machine is called.
      */
-    public function testActivationPayloadCarriesTheMaterializedQuote(): void
+    public function testEnablementPayloadCarriesTheMaterializedQuote(): void
     {
         $proposal = $this->proposal(ProposalInterface::STATUS_OPEN);
         $proposal->method('getMaterializedQuoteId')->willReturn(31);
@@ -327,11 +348,11 @@ class StateMachineTest extends TestCase
 
         $this->stateMachine->transition(
             $proposal,
-            ProposalInterface::STATUS_ACTIVATED,
+            ProposalInterface::STATUS_ENABLED,
             TransitionContext::customer(42)
         );
 
-        $this->assertInstanceOf(ProposalActivatedPayload::class, $payload);
+        $this->assertInstanceOf(ProposalEnabledPayload::class, $payload);
         $this->assertSame(31, $payload->getQuoteId());
     }
 
@@ -398,11 +419,11 @@ class StateMachineTest extends TestCase
      * The hole ADR-009 exists to close, closed in the one class that writes status.
      *
      * A proposal whose expiry has passed still reads `open` until the sweep runs, so the matrix alone
-     * says `open -> activated` is fine. Activating it would materialize a withdrawn price into a locked
+     * says `open -> enabled` is fine. Enabling it would materialize a withdrawn price into a locked
      * cart and from there into a real order. The machine refuses, so no caller can reach that outcome
      * by forgetting a pre-check.
      */
-    public function testAnExpiredProposalCannotBeActivatedEvenWhileItsRowStillSaysOpen(): void
+    public function testAnExpiredProposalCannotBeEnabledEvenWhileItsRowStillSaysOpen(): void
     {
         $proposal = $this->proposal(ProposalInterface::STATUS_OPEN);
         $proposal->method('getExpiresAt')->willReturn('2026-07-01 00:00:00');
@@ -414,13 +435,95 @@ class StateMachineTest extends TestCase
 
         $this->machineWith(true)->transition(
             $proposal,
-            ProposalInterface::STATUS_ACTIVATED,
+            ProposalInterface::STATUS_ENABLED,
             TransitionContext::customer(42)
         );
     }
 
     /**
-     * Expiry blocks activation and nothing else: the sweep must still be able to record the fact, and a
+     * The expiry gate is pinned to the open -> enabled edge by BOTH ends (revision 2): an accepted
+     * offer does not lapse out of its own cart, so a re-enable must succeed even when the expiry
+     * predicate answers "expired". Gating on the target alone would wrongly block every past-dated
+     * re-enable — the design-stage catch this test pins down.
+     */
+    public function testAPastDatedAcceptedProposalCanStillBeReEnabled(): void
+    {
+        $proposal = $this->proposal(ProposalInterface::STATUS_ACCEPTED);
+        $proposal->method('getExpiresAt')->willReturn('2026-07-01 00:00:00');
+        $this->proposalRepository->method('save')->willReturn($proposal);
+
+        $this->eventManager->expects($this->once())->method('dispatch');
+
+        $this->machineWith(true)->transition(
+            $proposal,
+            ProposalInterface::STATUS_ENABLED,
+            TransitionContext::customer(42)
+        );
+    }
+
+    /**
+     * Cart focus is not a new fact about the offer: the disable/re-enable pair stamps neither
+     * enabled_at (first enablement only) nor anything else. A re-stamped enabled_at would silently
+     * rewrite history every time the customer switched carts.
+     */
+    public function testDisableAndReEnableStampNothing(): void
+    {
+        foreach (
+            [
+                [ProposalInterface::STATUS_ENABLED, ProposalInterface::STATUS_ACCEPTED],
+                [ProposalInterface::STATUS_ACCEPTED, ProposalInterface::STATUS_ENABLED],
+            ] as [$source, $target]
+        ) {
+            $proposal = $this->proposal($source);
+            $proposal->expects($this->never())->method('setEnabledAt');
+            $proposal->expects($this->never())->method('setOrderId');
+            $this->proposalRepository->method('save')->willReturn($proposal);
+
+            $this->stateMachine->transition($proposal, $target, TransitionContext::customer(42));
+        }
+    }
+
+    /**
+     * Observers that must distinguish a first enablement from a cart switch read sourceStatus; the
+     * demotion facts ride the disabled payload from the context. Both are typed, not guessed.
+     */
+    public function testEnabledAndDisabledPayloadsCarryTheirTransitionFacts(): void
+    {
+        $captured = [];
+        $this->eventManager->method('dispatch')
+            ->willReturnCallback(function (string $name, array $data) use (&$captured): void {
+                $captured[] = $data['payload'];
+            });
+
+        $this->proposalRepository->method('save')->willReturnArgument(0);
+
+        $reEnabled = $this->proposal(ProposalInterface::STATUS_ACCEPTED);
+        $this->stateMachine->transition($reEnabled, ProposalInterface::STATUS_ENABLED, TransitionContext::customer(42));
+
+        $demoted = $this->proposal(ProposalInterface::STATUS_ENABLED);
+        $this->stateMachine->transition(
+            $demoted,
+            ProposalInterface::STATUS_ACCEPTED,
+            TransitionContext::customer(42, [
+                TransitionContext::META_AUTO_DEMOTED => true,
+                TransitionContext::META_SUPERSEDED_BY_PROPOSAL_ID => 99,
+            ])
+        );
+
+        /** @var ProposalEnabledPayload $enabledPayload */
+        $enabledPayload = $captured[0];
+        self::assertInstanceOf(ProposalEnabledPayload::class, $enabledPayload);
+        self::assertSame(ProposalInterface::STATUS_ACCEPTED, $enabledPayload->getSourceStatus());
+
+        /** @var ProposalDisabledPayload $disabledPayload */
+        $disabledPayload = $captured[1];
+        self::assertInstanceOf(ProposalDisabledPayload::class, $disabledPayload);
+        self::assertTrue($disabledPayload->isAutoDemoted());
+        self::assertSame(99, $disabledPayload->getSupersededByProposalId());
+    }
+
+    /**
+     * Expiry blocks first enablement and nothing else: the sweep must still be able to record the fact, and a
      * sales rep must still be able to withdraw an offer the cron has not caught up with.
      *
      * @dataProvider stillAllowedOnAnExpiredProposalProvider
@@ -458,7 +561,7 @@ class StateMachineTest extends TestCase
     public function testTheRowAndTheEventCarryTheSameInstantEvenIfTheSaveStraddlesASecond(): void
     {
         $proposal = $this->proposal(ProposalInterface::STATUS_OPEN);
-        $proposal->expects($this->once())->method('setActivatedAt')->with('2026-07-12 10:00:00');
+        $proposal->expects($this->once())->method('setEnabledAt')->with('2026-07-12 10:00:00');
         $this->proposalRepository->method('save')->willReturn($proposal);
 
         $dispatched = null;
@@ -468,7 +571,7 @@ class StateMachineTest extends TestCase
             });
 
         $machine = $this->machineWith(false, ['2026-07-12 10:00:00', '2026-07-12 10:00:01']);
-        $machine->transition($proposal, ProposalInterface::STATUS_ACTIVATED, TransitionContext::customer(42));
+        $machine->transition($proposal, ProposalInterface::STATUS_ENABLED, TransitionContext::customer(42));
 
         self::assertSame(
             '2026-07-12T10:00:00+00:00',

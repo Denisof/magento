@@ -37,7 +37,7 @@ class CartSwitcherTest extends TestCase
 
     /**
      * The switch: the current active cart is deactivated FIRST (kept, saved — never deleted), and only
-     * then is the materialized quote activated and saved. Exactly one active cart at every step.
+     * then is the materialized quote set active and saved. Exactly one active cart at every step.
      */
     public function testSwitchDeactivatesTheCurrentCartThenActivatesTheGivenOne(): void
     {

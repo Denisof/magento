@@ -197,7 +197,7 @@ class OrderPlacedObserverTest extends TestCase
         return $order;
     }
 
-    private function proposal(string $status = ProposalInterface::STATUS_ACTIVATED): ProposalInterface
+    private function proposal(string $status = ProposalInterface::STATUS_ENABLED): ProposalInterface
     {
         $proposal = $this->createMock(ProposalInterface::class);
         $proposal->method('getEntityId')->willReturn(self::PROPOSAL_ID);

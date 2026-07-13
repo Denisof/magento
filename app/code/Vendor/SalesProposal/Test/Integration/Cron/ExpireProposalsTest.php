@@ -36,7 +36,7 @@ class ExpireProposalsTest extends ProposalIntegrationTestCase
      * Exactly the overdue open proposals are expired. Everything else is left alone.
      *
      * The negative cases carry the design: a draft whose expiry has passed is NOT expired (the matrix
-     * reaches 'expired' from 'open' only), an activated one is not either (its price is already locked
+     * reaches 'expired' from 'open' only), an enabled one is not either (its price is already locked
      * into a cart), and a proposal with no expiry date never expires at all.
      */
     public function testSweepExpiresExactlyTheOverdueOpenProposals(): void
@@ -46,8 +46,8 @@ class ExpireProposalsTest extends ProposalIntegrationTestCase
         $openFuture = $this->createExpiryFixture(ProposalInterface::STATUS_OPEN, $this->utc('+10 days'));
         $openNever = $this->createExpiryFixture(ProposalInterface::STATUS_OPEN, null);
         $draftOverdue = $this->createExpiryFixture(ProposalInterface::STATUS_DRAFT, $this->utc('-1 hour'));
-        $activatedOverdue = $this->createExpiryFixture(
-            ProposalInterface::STATUS_ACTIVATED,
+        $enabledOverdue = $this->createExpiryFixture(
+            ProposalInterface::STATUS_ENABLED,
             $this->utc('-1 hour')
         );
 
@@ -79,9 +79,9 @@ class ExpireProposalsTest extends ProposalIntegrationTestCase
             'Expiry applies to open proposals only: a draft is not swept, however overdue it looks.'
         );
         self::assertSame(
-            ProposalInterface::STATUS_ACTIVATED,
-            $this->rawStatus($activatedOverdue),
-            'An activated proposal has already materialized into a cart; the sweep must not touch it.'
+            ProposalInterface::STATUS_ENABLED,
+            $this->rawStatus($enabledOverdue),
+            'An enabled proposal has already materialized into a cart; the sweep must not touch it.'
         );
     }
 

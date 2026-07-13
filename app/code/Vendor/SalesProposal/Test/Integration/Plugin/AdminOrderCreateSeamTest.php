@@ -203,7 +203,7 @@ class AdminOrderCreateSeamTest extends QuoteTotalsIntegrationTestCase
     }
 
     /**
-     * A persisted cart owned by the fixture customer, locked by an activated proposal: qty 2 at 80.00.
+     * A persisted cart owned by the fixture customer, locked by an enabled proposal: qty 2 at 80.00.
      */
     private function lockedCustomerCart(): Quote
     {

@@ -8,10 +8,11 @@ use Magento\Framework\HTTP\PhpEnvironment\RemoteAddress;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Vendor\SalesProposal\Model\Audit\AuditRecordBuilder;
-use Vendor\SalesProposal\Model\Event\ProposalActivatedPayload;
+use Vendor\SalesProposal\Model\Event\ProposalEnabledPayload;
 use Vendor\SalesProposal\Model\Event\ProposalModificationBlockedPayload;
 use Vendor\SalesProposal\Model\Event\ProposalOpenedPayload;
 use Vendor\SalesProposal\Model\Proposal\TransitionContext;
+use Vendor\SalesProposalApi\Api\Data\ProposalInterface;
 
 /**
  * The audit record is the compliance artifact (FR-15), so its shape is asserted field by field: five
@@ -42,14 +43,21 @@ class AuditRecordBuilderTest extends TestCase
         $this->remoteAddress->method('getRemoteAddress')->willReturn('203.0.113.9');
 
         $record = $this->builder->build(
-            new ProposalActivatedPayload(7, TransitionContext::ACTOR_CUSTOMER, 42, self::OCCURRED_AT, 31),
+            new ProposalEnabledPayload(
+                7,
+                TransitionContext::ACTOR_CUSTOMER,
+                42,
+                self::OCCURRED_AT,
+                31,
+                ProposalInterface::STATUS_OPEN
+            ),
             AuditRecordBuilder::RESULT_SUCCESS
         );
 
         $this->assertSame(['who', 'what', 'when', 'ip', 'result'], array_keys($record));
         $this->assertSame('customer:42', $record['who']);
         $this->assertSame(
-            ['event' => 'salesproposal_activated', 'proposal_id' => 7, 'quote_id' => 31],
+            ['event' => 'salesproposal_enabled', 'proposal_id' => 7, 'quote_id' => 31, 'source_status' => 'open'],
             $record['what']
         );
         $this->assertSame(self::OCCURRED_AT, $record['when']);

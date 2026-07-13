@@ -8,7 +8,7 @@ use Magento\Framework\Exception\AuthorizationException;
 use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\Quote\Api\CartRepositoryInterface;
 use Vendor\SalesProposal\Model\ErrorCode;
-use Vendor\SalesProposal\Model\Event\ProposalActivatedPayload;
+use Vendor\SalesProposal\Model\Event\ProposalEnabledPayload;
 use Vendor\SalesProposal\Model\Event\ProposalCreatedPayload;
 use Vendor\SalesProposal\Model\Event\ProposalExpiredPayload;
 use Vendor\SalesProposal\Model\Event\ProposalOpenedPayload;
@@ -56,7 +56,7 @@ class ProposalManagementTest extends ManagementIntegrationTestCase
     private const ALL_EVENTS = [
         ProposalCreatedPayload::EVENT_NAME,
         ProposalOpenedPayload::EVENT_NAME,
-        ProposalActivatedPayload::EVENT_NAME,
+        ProposalEnabledPayload::EVENT_NAME,
         ProposalOrderedPayload::EVENT_NAME,
         ProposalRevokedPayload::EVENT_NAME,
         ProposalExpiredPayload::EVENT_NAME,
@@ -173,7 +173,7 @@ class ProposalManagementTest extends ManagementIntegrationTestCase
             ],
             [['label' => 'Handling', 'amount' => 10.0]]
         );
-        $request->setData(ProposalInterface::STATUS, ProposalInterface::STATUS_ACTIVATED);
+        $request->setData(ProposalInterface::STATUS, ProposalInterface::STATUS_ENABLED);
         $request->setData(ProposalInterface::GRAND_TOTAL, 0.01);
         $request->setData(ProposalInterface::CREATED_BY_ID, 999);
         $request->setData(ProposalInterface::CREATED_BY_TYPE, ProposalInterface::CREATED_BY_TYPE_CUSTOMER);
@@ -578,7 +578,7 @@ class ProposalManagementTest extends ManagementIntegrationTestCase
     {
         return [
             'open' => [ProposalInterface::STATUS_OPEN],
-            'activated' => [ProposalInterface::STATUS_ACTIVATED],
+            'enabled' => [ProposalInterface::STATUS_ENABLED],
             'ordered' => [ProposalInterface::STATUS_ORDERED],
             'revoked' => [ProposalInterface::STATUS_REVOKED],
             'expired' => [ProposalInterface::STATUS_EXPIRED],
@@ -718,8 +718,8 @@ class ProposalManagementTest extends ManagementIntegrationTestCase
 
         $enabled = $this->management()->enable($proposalId, true);
 
-        self::assertSame(ProposalInterface::STATUS_ACTIVATED, $enabled->getStatus());
-        self::assertSame(ProposalInterface::STATUS_ACTIVATED, $this->rawStatus($proposalId));
+        self::assertSame(ProposalInterface::STATUS_ENABLED, $enabled->getStatus());
+        self::assertSame(ProposalInterface::STATUS_ENABLED, $this->rawStatus($proposalId));
         self::assertNotNull(
             $this->rawColumn($proposalId, 'terms_accepted_at'),
             'Enabling constitutes acceptance, stamped before materialization (FR-6).'

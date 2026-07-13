@@ -88,7 +88,7 @@ class ActivationPreflight
      * Refuse, loudly and without side effects, a re-materialization that must not rebuild the cart.
      *
      * The re-enable path for an ACTIVATED proposal whose materialized cart is gone (bolt 008, ADR-013).
-     * Gates 3-5 only: the status gate is a first-activation question — the status IS activated here —
+     * Gates 3-5 only: the status gate is a first-enablement question — the status IS past acceptance here —
      * and expiry is decided only while a proposal is open (ADR-009); an accepted offer does not lapse
      * out of its own cart. What still matters is whether the cart can be rebuilt truthfully: the
      * currency snapshot, the tax-exclusive assumption and the stock are all re-checked, and every
@@ -122,7 +122,7 @@ class ActivationPreflight
 
         throw new InvalidTransitionException(
             __(
-                'Sales proposal "%1" is %2, not open, and cannot be activated.',
+                'Sales proposal "%1" is %2, not open, and cannot be enabled.',
                 (int)$proposal->getEntityId(),
                 $proposal->getStatus()
             )
@@ -144,7 +144,7 @@ class ActivationPreflight
 
         throw new ProposalValidationException(
             __(
-                'Sales proposal "%1" expired on %2 and can no longer be activated.',
+                'Sales proposal "%1" expired on %2 and can no longer be enabled.',
                 (int)$proposal->getEntityId(),
                 (string)$proposal->getExpiresAt()
             ),
@@ -248,7 +248,7 @@ class ActivationPreflight
 
         throw new ProposalValidationException(
             __(
-                'Sales proposal "%1" cannot be activated because these products are not available in the '
+                'Sales proposal "%1" cannot be enabled because these products are not available in the '
                 . 'requested quantity: %2.',
                 (int)$proposal->getEntityId(),
                 implode(', ', $unsalable)

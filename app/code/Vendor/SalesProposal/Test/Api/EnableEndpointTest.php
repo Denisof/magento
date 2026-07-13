@@ -70,8 +70,8 @@ class EnableEndpointTest extends ProposalApiTestCase
 
     /**
      * The happy path, wire to table: the owner enables an open proposal with accepted terms and gets
-     * 200 with the proposal activated — and the table agrees on every fact the response claims:
-     * status, terms_accepted_at, activated_at, and an active quote row linked by materialized_quote_id.
+     * 200 with the proposal enabled — and the table agrees on every fact the response claims:
+     * status, terms_accepted_at, enabled_at, and an active quote row linked by materialized_quote_id.
      *
      * @magentoApiDataFixture Vendor_SalesProposal::Test/Api/_files/proposal_customers.php
      * @magentoApiDataFixture Vendor_SalesProposal::Test/Api/_files/proposal_product.php
@@ -89,11 +89,11 @@ class EnableEndpointTest extends ProposalApiTestCase
         );
 
         self::assertSame(200, $response['status'], json_encode($response['body']));
-        self::assertSame(ProposalInterface::STATUS_ACTIVATED, $response['body']['status']);
+        self::assertSame(ProposalInterface::STATUS_ENABLED, $response['body']['status']);
 
-        self::assertSame(ProposalInterface::STATUS_ACTIVATED, $this->rawColumn($proposalId, 'status'));
+        self::assertSame(ProposalInterface::STATUS_ENABLED, $this->rawColumn($proposalId, 'status'));
         self::assertNotNull($this->rawColumn($proposalId, 'terms_accepted_at'), 'Enabling constitutes acceptance.');
-        self::assertNotNull($this->rawColumn($proposalId, 'activated_at'));
+        self::assertNotNull($this->rawColumn($proposalId, 'enabled_at'));
 
         $quoteId = (int)$this->rawColumn($proposalId, 'materialized_quote_id');
         self::assertGreaterThan(0, $quoteId, 'The proposal must point at its materialized quote.');
@@ -125,7 +125,7 @@ class EnableEndpointTest extends ProposalApiTestCase
         $second = $this->request('POST', $path, ['accept_terms' => true], $ownerToken);
 
         self::assertSame(200, $second['status'], 'The second enable is a success, not a conflict.');
-        self::assertSame(ProposalInterface::STATUS_ACTIVATED, $second['body']['status']);
+        self::assertSame(ProposalInterface::STATUS_ENABLED, $second['body']['status']);
         self::assertSame(
             (string)$quoteId,
             $this->rawColumn($proposalId, 'materialized_quote_id'),

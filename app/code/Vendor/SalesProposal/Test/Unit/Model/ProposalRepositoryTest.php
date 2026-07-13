@@ -498,10 +498,10 @@ class ProposalRepositoryTest extends TestCase
     }
 
     /**
-     * THE SECURITY TEST — deleting an activated proposal takes its cart with it (ADR-013).
+     * THE SECURITY TEST — deleting an enabled proposal takes its cart with it (ADR-013).
      *
      * The cart lock guard decides whether a quote is locked by asking getByQuoteId(). Delete an
-     * activated proposal on its own and that answer becomes null: the guard concludes the cart is an
+     * post-acceptance proposal on its own and that answer becomes null: the guard concludes the cart is an
      * ordinary cart and steps aside, the customer changes a quantity, and core's Quote\Item\Updater
      * silently drops custom_price — the negotiated prices are replaced by catalog prices. One DELETE
      * would defeat the whole module.
@@ -509,11 +509,11 @@ class ProposalRepositoryTest extends TestCase
      * Deleting the cart alongside the proposal closes it: no proposal, no cart, nothing to unlock and
      * nothing to wipe.
      */
-    public function testDeletingAnActivatedProposalTakesItsCartWithItSoNothingIsLeftToUnlock(): void
+    public function testDeletingAnEnabledProposalTakesItsCartWithItSoNothingIsLeftToUnlock(): void
     {
-        $activated = $this->makeProposal([
+        $enabled = $this->makeProposal([
             'entity_id' => 7,
-            'status' => ProposalInterface::STATUS_ACTIVATED,
+            'status' => ProposalInterface::STATUS_ENABLED,
             'materialized_quote_id' => 4242,
         ]);
 
@@ -522,7 +522,7 @@ class ProposalRepositoryTest extends TestCase
         $this->cartRepository->expects(self::once())->method('delete')->with(self::identicalTo($cart));
         $this->proposalResource->expects(self::once())->method('delete')->willReturn($this->proposalResource);
 
-        self::assertTrue($this->repository->delete($activated));
+        self::assertTrue($this->repository->delete($enabled));
     }
 
     /**
@@ -532,9 +532,9 @@ class ProposalRepositoryTest extends TestCase
      */
     public function testAProposalWhoseCartMagentoAlreadyCleanedIsStillDeletable(): void
     {
-        $activated = $this->makeProposal([
+        $enabled = $this->makeProposal([
             'entity_id' => 9,
-            'status' => ProposalInterface::STATUS_ACTIVATED,
+            'status' => ProposalInterface::STATUS_ENABLED,
             'materialized_quote_id' => 4242,
         ]);
 
@@ -543,7 +543,7 @@ class ProposalRepositoryTest extends TestCase
         $this->cartRepository->expects(self::never())->method('delete');
         $this->proposalResource->expects(self::once())->method('delete')->willReturn($this->proposalResource);
 
-        self::assertTrue($this->repository->delete($activated));
+        self::assertTrue($this->repository->delete($enabled));
     }
 
     /**

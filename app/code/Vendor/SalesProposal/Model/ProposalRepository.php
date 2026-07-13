@@ -246,7 +246,7 @@ class ProposalRepository implements ProposalRepositoryInterface, ResetAfterReque
      * housekeeping, and the reason is worth stating in full because a reader will otherwise "simplify"
      * it away:
      *
-     * A MATERIALIZED (activated) proposal is what locks the customer's cart. The cart lock guard does
+     * A MATERIALIZED (enabled or accepted) proposal is what locks the customer's cart. The cart lock guard does
      * not ask a flag on the quote — it asks getByQuoteId(), and a quote is locked precisely because a
      * proposal claims it. Delete the proposal and that lookup answers null, so the guard concludes the
      * cart is an ordinary cart and steps aside. The customer can then change a quantity, and core's
@@ -337,7 +337,7 @@ class ProposalRepository implements ProposalRepositoryInterface, ResetAfterReque
      * A deleted proposal takes its cart with it — and this is a security rule, not housekeeping.
      *
      * The cart lock guard decides whether a quote is locked by asking getByQuoteId(). Delete an
-     * activated proposal on its own and that answer becomes null: the customer's materialized cart is
+     * post-acceptance proposal on its own and that answer becomes null: the customer's materialized cart is
      * no longer locked, they change a quantity, and core's Quote\Item\Updater silently wipes
      * custom_price on a qty update. One delete call would drop the negotiated prices out of a live cart
      * and leave catalog prices in their place — a way to defeat the whole module from the outside.

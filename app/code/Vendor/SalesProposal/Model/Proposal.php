@@ -250,19 +250,19 @@ class Proposal extends AbstractExtensibleModel implements ProposalInterface
     /**
      * @inheritDoc
      */
-    public function getActivatedAt(): ?string
+    public function getEnabledAt(): ?string
     {
-        $activatedAt = $this->getData(self::ACTIVATED_AT);
+        $enabledAt = $this->getData(self::ENABLED_AT);
 
-        return $activatedAt === null ? null : (string)$activatedAt;
+        return $enabledAt === null ? null : (string)$enabledAt;
     }
 
     /**
      * @inheritDoc
      */
-    public function setActivatedAt(?string $activatedAt): ProposalInterface
+    public function setEnabledAt(?string $enabledAt): ProposalInterface
     {
-        return $this->setData(self::ACTIVATED_AT, $activatedAt);
+        return $this->setData(self::ENABLED_AT, $enabledAt);
     }
 
     /**

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Vendor\SalesProposal\Test\Integration\Model\Proposal;
 
-use Vendor\SalesProposal\Model\Event\ProposalActivatedPayload;
+use Vendor\SalesProposal\Model\Event\ProposalEnabledPayload;
 use Vendor\SalesProposal\Model\Event\ProposalExpiredPayload;
 use Vendor\SalesProposal\Model\Event\ProposalOpenedPayload;
 use Vendor\SalesProposal\Model\Event\ProposalOrderedPayload;
@@ -43,7 +43,7 @@ class StateMachineTest extends ProposalIntegrationTestCase
      */
     private const LIFECYCLE_EVENTS = [
         ProposalOpenedPayload::EVENT_NAME,
-        ProposalActivatedPayload::EVENT_NAME,
+        ProposalEnabledPayload::EVENT_NAME,
         ProposalOrderedPayload::EVENT_NAME,
         ProposalRevokedPayload::EVENT_NAME,
         ProposalExpiredPayload::EVENT_NAME,
@@ -157,8 +157,8 @@ class StateMachineTest extends ProposalIntegrationTestCase
     /**
      * ADR-007, and the assertion this whole file exists for: the event is dispatched AFTER the commit.
      *
-     * An observer that reloads the proposal from the database while handling salesproposal_activated
-     * must find it activated. If the state machine dispatched before persisting — the ordering ADR-007
+     * An observer that reloads the proposal from the database while handling salesproposal_enabled
+     * must find it enabled. If the state machine dispatched before persisting — the ordering ADR-007
      * rejects — this observer would read 'open' from the column, and would have been told a lie about a
      * state change that had not happened yet (and might still fail to happen).
      *
@@ -171,7 +171,7 @@ class StateMachineTest extends ProposalIntegrationTestCase
             $this->resource,
             $this->objectManager->create(ProposalRepositoryInterface::class)
         );
-        $this->registerObserver([ProposalActivatedPayload::EVENT_NAME], $reloadSpy);
+        $this->registerObserver([ProposalEnabledPayload::EVENT_NAME], $reloadSpy);
 
         $proposal = $this->createProposal([
             ProposalInterface::STATUS => ProposalInterface::STATUS_OPEN,
@@ -179,31 +179,31 @@ class StateMachineTest extends ProposalIntegrationTestCase
         ]);
         $proposalId = (int)$proposal->getEntityId();
 
-        self::assertNull($this->rawColumn($proposalId, 'activated_at'), 'Precondition: not yet activated.');
+        self::assertNull($this->rawColumn($proposalId, 'enabled_at'), 'Precondition: not yet enabled.');
 
         $this->stateMachine->transition(
             $proposal,
-            ProposalInterface::STATUS_ACTIVATED,
+            ProposalInterface::STATUS_ENABLED,
             TransitionContext::customer(42)
         );
 
         $observed = $reloadSpy->getObserved();
         self::assertNotSame([], $observed, 'The observer must actually have been invoked.');
         self::assertSame(
-            ProposalInterface::STATUS_ACTIVATED,
+            ProposalInterface::STATUS_ENABLED,
             $observed['column_status'],
             'ADR-007: an observer reading the status column during the event must see the committed '
             . 'status. Reading "open" here would mean the event fired before the save, announcing a '
             . 'state change that had not happened.'
         );
         self::assertSame(
-            ProposalInterface::STATUS_ACTIVATED,
+            ProposalInterface::STATUS_ENABLED,
             $observed['repository_status'],
             'ADR-007: an observer loading the proposal through the repository during the event must '
-            . 'find it activated.'
+            . 'find it enabled.'
         );
         self::assertNotNull(
-            $observed['column_activated_at'],
+            $observed['column_enabled_at'],
             'The stamp the transition writes must already be in the row when the event is announced.'
         );
     }
@@ -222,13 +222,13 @@ class StateMachineTest extends ProposalIntegrationTestCase
         try {
             $this->stateMachine->transition(
                 $proposal,
-                ProposalInterface::STATUS_ACTIVATED,
+                ProposalInterface::STATUS_ENABLED,
                 TransitionContext::admin(7)
             );
-            self::fail('draft -> activated is outside the matrix and must throw.');
+            self::fail('draft -> enabled is outside the matrix and must throw.');
         } catch (InvalidTransitionException $e) {
             self::assertStringContainsString(ProposalInterface::STATUS_DRAFT, $e->getMessage());
-            self::assertStringContainsString(ProposalInterface::STATUS_ACTIVATED, $e->getMessage());
+            self::assertStringContainsString(ProposalInterface::STATUS_ENABLED, $e->getMessage());
         }
 
         self::assertSame(
@@ -299,9 +299,9 @@ class StateMachineTest extends ProposalIntegrationTestCase
     }
 
     /**
-     * activated_at is stamped in the database on open -> activated.
+     * enabled_at is stamped in the database on open -> enabled.
      */
-    public function testActivationStampsActivatedAtInTheDatabase(): void
+    public function testFirstEnablementStampsEnabledAtInTheDatabase(): void
     {
         $spy = new PayloadSpyObserver();
         $this->registerObserver(self::LIFECYCLE_EVENTS, $spy);
@@ -315,26 +315,26 @@ class StateMachineTest extends ProposalIntegrationTestCase
 
         $this->stateMachine->transition(
             $proposal,
-            ProposalInterface::STATUS_ACTIVATED,
+            ProposalInterface::STATUS_ENABLED,
             TransitionContext::customer(42)
         );
 
-        $activatedAt = $this->rawColumn($proposalId, 'activated_at');
-        self::assertNotNull($activatedAt, 'open -> activated must stamp activated_at.');
+        $enabledAt = $this->rawColumn($proposalId, 'enabled_at');
+        self::assertNotNull($enabledAt, 'open -> enabled must stamp enabled_at.');
         self::assertGreaterThanOrEqual(
             $before,
-            $activatedAt,
-            'activated_at must be the moment of activation, in UTC.'
+            $enabledAt,
+            'enabled_at must be the moment of activation, in UTC.'
         );
-        self::assertLessThanOrEqual($this->utc('+1 minute'), $activatedAt);
+        self::assertLessThanOrEqual($this->utc('+1 minute'), $enabledAt);
 
-        $payload = $spy->getPayloadsFor(ProposalActivatedPayload::EVENT_NAME)[0];
-        self::assertInstanceOf(ProposalActivatedPayload::class, $payload);
+        $payload = $spy->getPayloadsFor(ProposalEnabledPayload::EVENT_NAME)[0];
+        self::assertInstanceOf(ProposalEnabledPayload::class, $payload);
         self::assertSame(6200, $payload->getQuoteId());
     }
 
     /**
-     * order_id is stamped in the database on activated -> ordered, from the caller's context.
+     * order_id is stamped in the database on enabled -> ordered, from the caller's context.
      */
     public function testOrderingStampsOrderIdInTheDatabaseFromTheContext(): void
     {
@@ -342,9 +342,9 @@ class StateMachineTest extends ProposalIntegrationTestCase
         $this->registerObserver(self::LIFECYCLE_EVENTS, $spy);
 
         $proposal = $this->createProposal([
-            ProposalInterface::STATUS => ProposalInterface::STATUS_ACTIVATED,
+            ProposalInterface::STATUS => ProposalInterface::STATUS_ENABLED,
             ProposalInterface::MATERIALIZED_QUOTE_ID => 6300,
-            ProposalInterface::ACTIVATED_AT => '2026-07-01 09:00:00',
+            ProposalInterface::ENABLED_AT => '2026-07-01 09:00:00',
         ]);
         $proposalId = (int)$proposal->getEntityId();
 
@@ -360,7 +360,7 @@ class StateMachineTest extends ProposalIntegrationTestCase
         self::assertSame(
             '8811',
             $this->rawColumn($proposalId, 'order_id'),
-            'activated -> ordered must stamp the order_id the caller supplied.'
+            'enabled -> ordered must stamp the order_id the caller supplied.'
         );
 
         $payload = $spy->getPayloadsFor(ProposalOrderedPayload::EVENT_NAME)[0];
