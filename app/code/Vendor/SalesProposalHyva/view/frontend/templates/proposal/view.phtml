@@ -1,0 +1,116 @@
+<?php
+
+declare(strict_types=1);
+
+use Magento\Framework\Escaper;
+use Magento\Framework\View\Element\Template;
+use Vendor\SalesProposalHyva\ViewModel\ProposalView;
+
+/** @var Template $block */
+/** @var Escaper $escaper */
+
+/** @var ProposalView $viewModel */
+$viewModel = $block->getData('view_model');
+$proposal = $viewModel->getProposal();
+$items = $viewModel->getItems();
+$fees = $viewModel->getFees();
+$expiry = $viewModel->getFormattedExpiry();
+$reference = $proposal->getCustomerReference();
+?>
+<div class="sales-proposal-view">
+    <div class="flex flex-wrap items-center justify-between gap-2 mb-6">
+        <h1 class="text-2xl"><?= $escaper->escapeHtml($proposal->getName()) ?></h1>
+        <span class="<?= $escaper->escapeHtmlAttr($viewModel->getStatusBadgeClasses()) ?>">
+            <?= $escaper->escapeHtml($viewModel->getStatusLabel()) ?>
+        </span>
+    </div>
+
+    <?php if ($viewModel->isExpired()): ?>
+        <div class="message info mb-4">
+            <span><?= $escaper->escapeHtml(__('This proposal has expired and can no longer be enabled.')) ?></span>
+        </div>
+    <?php endif; ?>
+
+    <div class="card mb-6 p-4">
+        <dl class="grid grid-cols-1 sm:grid-cols-2 gap-y-2 gap-x-6 text-sm">
+            <?php if ($reference !== null && $reference !== ''): ?>
+                <div class="flex gap-2">
+                    <dt class="font-medium"><?= $escaper->escapeHtml(__('Reference:')) ?></dt>
+                    <dd><?= $escaper->escapeHtml($reference) ?></dd>
+                </div>
+            <?php endif; ?>
+            <div class="flex gap-2">
+                <dt class="font-medium"><?= $escaper->escapeHtml(__('Expires:')) ?></dt>
+                <dd>
+                    <?php if ($expiry !== null): ?>
+                        <?= $escaper->escapeHtml($expiry) ?>
+                    <?php else: ?>
+                        <span class="text-gray-500"><?= $escaper->escapeHtml(__('No expiry')) ?></span>
+                    <?php endif; ?>
+                </dd>
+            </div>
+        </dl>
+    </div>
+
+    <div class="overflow-x-auto card mb-6">
+        <table class="w-full sm:table-fixed lg:table-auto">
+            <thead class="text-sm">
+                <tr>
+                    <th class="p-2 text-start"><?= $escaper->escapeHtml(__('SKU')) ?></th>
+                    <th class="p-2 text-end"><?= $escaper->escapeHtml(__('Qty')) ?></th>
+                    <th class="p-2 text-end"><?= $escaper->escapeHtml(__('Negotiated Price')) ?></th>
+                    <th class="p-2 text-end"><?= $escaper->escapeHtml(__('Row Total')) ?></th>
+                </tr>
+            </thead>
+            <tbody>
+                <?php foreach ($items as $item): ?>
+                    <tr class="align-top even:bg-gray-100">
+                        <td class="p-2 break-words"><?= $escaper->escapeHtml($item->getSku()) ?></td>
+                        <td class="p-2 text-end">
+                            <?= $escaper->escapeHtml($viewModel->formatQty($item->getQty())) ?>
+                        </td>
+                        <td class="p-2 text-end whitespace-nowrap">
+                            <?= $escaper->escapeHtml($viewModel->formatPrice($item->getNegotiatedPrice())) ?>
+                        </td>
+                        <td class="p-2 text-end whitespace-nowrap">
+                            <?= $escaper->escapeHtml($viewModel->formatPrice($item->getRowTotal())) ?>
+                        </td>
+                    </tr>
+                <?php endforeach; ?>
+            </tbody>
+        </table>
+    </div>
+
+    <div class="card p-4 mb-6 sm:max-w-md sm:ml-auto">
+        <?php if ($fees !== []): ?>
+            <dl class="text-sm mb-3">
+                <?php foreach ($fees as $fee): ?>
+                    <div class="flex justify-between py-1">
+                        <dt><?= $escaper->escapeHtml($fee->getLabel()) ?></dt>
+                        <dd class="whitespace-nowrap">
+                            <?= $escaper->escapeHtml($viewModel->formatPrice($fee->getAmount())) ?>
+                        </dd>
+                    </div>
+                <?php endforeach; ?>
+            </dl>
+        <?php endif; ?>
+
+        <div class="flex justify-between items-baseline border-t pt-3">
+            <span class="font-semibold"><?= $escaper->escapeHtml($viewModel->getTotalLabel()) ?></span>
+            <span class="text-lg font-semibold whitespace-nowrap">
+                <?= $escaper->escapeHtml($viewModel->getFormattedGrandTotal()) ?>
+            </span>
+        </div>
+
+        <p class="text-xs text-gray-600 mt-3">
+            <?= $escaper->escapeHtml($viewModel->getTaxShippingNote()) ?>
+        </p>
+    </div>
+
+    <?= $block->getChildHtml('enable_form') ?>
+
+    <a href="<?= $escaper->escapeUrl($block->getUrl('salesproposal/proposal/index')) ?>"
+       class="inline-block text-sm underline">
+        <?= $escaper->escapeHtml(__('Back to My Proposals')) ?>
+    </a>
+</div>
