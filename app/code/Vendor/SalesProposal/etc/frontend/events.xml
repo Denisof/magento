@@ -1,0 +1,16 @@
+<?xml version="1.0"?>
+<!--
+    The login seam of the cart lock (bolt 011). load_customer_quote_before fires inside
+    Checkout\Model\Session::loadCustomerQuote() immediately before the guest-cart merge; the observer
+    skips the merge when the customer's saved quote is locked, so the login succeeds and the locked
+    quote survives untouched. Frontend only — that is the only area core dispatches this event from
+    (the customer_login observer chain); every other merge path is backstopped by the loud
+    Plugin\Quote\GuardCartMerge in the global di.
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:Event/etc/events.xsd">
+    <event name="load_customer_quote_before">
+        <observer name="salesProposalSkipMergeIntoLockedQuote"
+                  instance="Vendor\SalesProposal\Observer\SkipMergeIntoLockedQuote"/>
+    </event>
+</config>

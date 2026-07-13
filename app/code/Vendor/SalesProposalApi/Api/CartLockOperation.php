@@ -52,4 +52,24 @@ final class CartLockOperation
      * Removing a line item through the storefront cart (cart page, minicart).
      */
     public const STOREFRONT_REMOVE = 'storefront_remove';
+
+    /**
+     * Merging another quote into this one — the login-time guest-cart merge or any programmatic merge.
+     */
+    public const CART_MERGE = 'cart_merge';
+
+    /**
+     * Adding an item into the customer's cart from the admin order-create sidebar (move to cart).
+     */
+    public const ADMIN_CART_ADD = 'admin_cart_add';
+
+    /**
+     * Removing an item from the customer's cart through the admin order-create sidebar.
+     */
+    public const ADMIN_CART_REMOVE = 'admin_cart_remove';
+
+    /**
+     * Emptying the customer's cart through the admin order-create sidebar (Clear Shopping Cart).
+     */
+    public const ADMIN_CART_EMPTY = 'admin_cart_empty';
 }
