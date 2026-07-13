@@ -14,6 +14,18 @@
 <config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Store:etc/config.xsd">
     <default>
+        <!--
+            Display position of the fee row among the totals (sales/totals_sort feeds the frontend
+            segment ordering): after the subtotal (10), before shipping (30) and tax (40) — the fee
+            is negotiated money, part of the offer, so it belongs next to the subtotal it extends.
+            Distinct from the COLLECTION order in sales.xml (230), which is about when the collector
+            runs, not where the row renders.
+        -->
+        <sales>
+            <totals_sort>
+                <salesproposal_fee>25</salesproposal_fee>
+            </totals_sort>
+        </sales>
         <sales_proposal>
             <backpressure>
                 <enabled>1</enabled>

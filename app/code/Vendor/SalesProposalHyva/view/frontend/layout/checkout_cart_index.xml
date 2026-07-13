@@ -8,6 +8,15 @@
             explicitly anyway so the customer-specific lock state can never enter FPC (bolt-013
             ADR-candidate B).
         -->
+        <!--
+            The fee row in the totals block: Hyvä renders one child template per segment code, and a
+            segment with no child template renders NOTHING — the fee was in the grand total but had
+            no visible line (live-testing finding). Same pattern as the theme's own discount row.
+        -->
+        <referenceBlock name="checkout.cart.totals">
+            <block name="salesproposal_fee"
+                   template="Vendor_SalesProposalHyva::php-cart/totals/proposal-fee.phtml"/>
+        </referenceBlock>
         <referenceContainer name="checkout.cart.form.before">
             <block class="Magento\Framework\View\Element\Template"
                    name="salesproposal.cart.lock.banner"

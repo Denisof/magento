@@ -104,3 +104,11 @@ Also found and fixed: `<referenceBlock template="...">` silently doesn't apply t
   in localStorage. Fixed in sections.xml by mirroring core Magento_Checkout's order-place
   actions (rest carts/guest-carts payment-information + legacy onepage saveOrder) for the
   salesproposal-lock section. Remaining bolt-021 verification debt unchanged (test-report.md).
+- **2026-07-13T22:20:00Z**: LIVE-TESTING DEFECT #2 (user, bolt-021 verification debt): the cart
+  totals showed no fee line — the collector folds the fee into base_grand_total and its fetch()
+  publishes the segment, but Hyvä renders totals from per-segment-code child templates and an
+  unknown code renders NOTHING, so the grand total carried money no visible row explained. Fixed:
+  new php-cart/totals/proposal-fee.phtml (x-if on salesproposal_fee, per-fee breakdown when >1),
+  registered as a checkout.cart.totals child in checkout_cart_index.xml, display position pinned
+  via sales/totals_sort/salesproposal_fee = 25 (after subtotal, before shipping/tax) in
+  SalesProposal etc/config.xml. CSS rebuilt, cache flushed.

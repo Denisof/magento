@@ -1,0 +1,33 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * The negotiated fee line in the cart totals (FR-11 display, found missing by live testing).
+ *
+ * The collector folds the fee into base_grand_total, so without this row the cart shows a grand
+ * total the visible lines cannot explain — the exact "unexplained money" problem the module exists
+ * to prevent. The segment comes from ProposalFee::fetch() (code `salesproposal_fee`, converted
+ * display amount, per-fee details); like every Hyvä totals row this renders client-side from
+ * totalsData.total_segments, gated by its segment code, so an ordinary cart renders nothing.
+ * Position among the rows comes from sales/totals_sort, not from block order.
+ */
+?>
+<template x-if="segment.code === 'salesproposal_fee'">
+    <div>
+        <div :class="wrapperClass">
+            <div x-text="segment.title"></div>
+            <div x-text="hyva.formatPrice(segment.value)" class="justify-self-end"></div>
+        </div>
+        <template x-if="segment.fees && segment.fees.length > 1">
+            <div class="text-sm text-fg-secondary">
+                <template x-for="fee in segment.fees" :key="fee.label">
+                    <div class="grid grid-cols-[1.5fr_1fr] md:grid-cols-2 gap-x-1 py-1 pl-4">
+                        <div x-text="fee.label"></div>
+                        <div x-text="hyva.formatPrice(fee.amount)" class="justify-self-end"></div>
+                    </div>
+                </template>
+            </div>
+        </template>
+    </div>
+</template>
