@@ -26,7 +26,12 @@
     safely declare /V1/carts/:cartId before /V1/carts/mine. So "mine" cannot be swallowed as a
     proposalId, and this is asserted from the outside, not assumed.
 
-    /V1/sales-proposals/mine/:proposalId/enable belongs to bolt 009 and is deliberately absent.
+    THE ENABLE ROUTE AND THE MISSING force="true" — deliberate, not an omission. The write contract
+    carries no customerId at all (ADR-010: ProposalManagementInterface is identity-free by design), so
+    there is no parameter to force; the service resolves the caller from the token's user context and
+    OwnershipValidator answers a foreign proposal with the byte-identical 404 a nonexistent one gets.
+    `self` still gates the route to authenticated customers, and the service additionally refuses
+    non-customer actors — the same defense-in-depth split as everywhere else in this file.
 -->
 <routes xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Webapi:etc/webapi.xsd">
@@ -50,6 +55,17 @@
         <data>
             <parameter name="customerId" force="true">%customer_id%</parameter>
         </data>
+    </route>
+    <!--
+        Accepting the offer (bolt 009): terms gate + ownership in the service, then delegation to the
+        materializer (bolts 007/008 — including idempotent re-enable, so a double POST is two 200s and
+        one cart). No forced customerId: see the header note on this route.
+    -->
+    <route url="/V1/sales-proposals/mine/:proposalId/enable" method="POST">
+        <service class="Vendor\SalesProposalApi\Api\ProposalManagementInterface" method="enable"/>
+        <resources>
+            <resource ref="self"/>
+        </resources>
     </route>
 
     <!-- ==================== Sales plane: granular ACL ==================== -->

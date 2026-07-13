@@ -29,6 +29,31 @@ final class ErrorCode
     public const FEE_TAX_CLASS_NOT_FOUND = 'fee_tax_class_not_found';
     public const PRODUCT_TYPE_NOT_SUPPORTED = 'product_type_not_supported';
     public const CUSTOMER_REFERENCE_TOO_LONG = 'customer_reference_too_long';
+    /**
+     * Enabling constitutes acceptance of the terms (FR-6): accept_terms must be explicitly true, and
+     * an absent or false flag refuses the activation before anything — timestamp included — is written.
+     */
+    public const TERMS_NOT_ACCEPTED = 'terms_not_accepted';
+    /**#@-*/
+
+    /**#@+
+     * Materialization refusals (bolt 007): the offer is well-formed but cannot be turned into a cart.
+     *
+     * PROPOSAL_EXPIRED, CURRENCY_MISMATCH and TAX_INCLUSIVE_NOT_SUPPORTED are pre-flight refusals — the
+     * proposal is read-only and nothing is built. SKU_NOT_SALABLE is the audited stock refusal.
+     * TOTAL_MISMATCH is the post-flight verdict: the collected quote disagreed with the negotiated
+     * grand total and the whole materialization was rolled back. QUOTE_FULLY_VIRTUAL is the explicit
+     * out-of-scope refusal for a quote that carries no physical line (ddd-02 IMPROVEMENTS).
+     * MATERIALIZATION_FAILED wraps an unexpected infrastructure failure inside the transaction so the
+     * caller still receives a typed domain exception rather than a leaked framework one.
+     */
+    public const PROPOSAL_EXPIRED = 'proposal_expired';
+    public const CURRENCY_MISMATCH = 'currency_mismatch';
+    public const TAX_INCLUSIVE_NOT_SUPPORTED = 'tax_inclusive_not_supported';
+    public const SKU_NOT_SALABLE = 'sku_not_salable';
+    public const TOTAL_MISMATCH = 'total_mismatch';
+    public const QUOTE_FULLY_VIRTUAL = 'quote_fully_virtual';
+    public const MATERIALIZATION_FAILED = 'materialization_failed';
     /**#@-*/
 
     /**#@+

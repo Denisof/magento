@@ -6,7 +6,6 @@ namespace Vendor\SalesProposal\Model;
 
 use Magento\Framework\Event\ManagerInterface;
 use Magento\Framework\Exception\AuthorizationException;
-use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\Framework\Stdlib\DateTime\DateTime;
 use Magento\Store\Model\StoreManagerInterface;
@@ -21,6 +20,8 @@ use Vendor\SalesProposalApi\Api\Data\ProposalCreateRequestInterface;
 use Vendor\SalesProposalApi\Api\Data\ProposalInterface;
 use Vendor\SalesProposalApi\Api\Data\ProposalItemInterfaceFactory;
 use Vendor\SalesProposalApi\Api\Exception\ProposalStateConflictException;
+use Vendor\SalesProposalApi\Api\Exception\ProposalValidationException;
+use Vendor\SalesProposalApi\Api\MaterializerInterface;
 use Vendor\SalesProposalApi\Api\ProposalManagementInterface;
 use Vendor\SalesProposalApi\Api\ProposalRepositoryInterface;
 
@@ -61,6 +62,8 @@ class ProposalManagement implements ProposalManagementInterface
      * @param StoreManagerInterface $storeManager
      * @param ManagerInterface $eventManager
      * @param DateTime $dateTime
+     * @param OwnershipValidator $ownershipValidator
+     * @param MaterializerInterface $materializer
      */
     public function __construct(
         private ProposalRepositoryInterface $proposalRepository,
@@ -72,7 +75,9 @@ class ProposalManagement implements ProposalManagementInterface
         private StateMachine $stateMachine,
         private StoreManagerInterface $storeManager,
         private ManagerInterface $eventManager,
-        private DateTime $dateTime
+        private DateTime $dateTime,
+        private OwnershipValidator $ownershipValidator,
+        private MaterializerInterface $materializer
     ) {
     }
 
@@ -226,20 +231,32 @@ class ProposalManagement implements ProposalManagementInterface
     }
 
     /**
-     * Not available yet.
+     * Accept an open proposal on the customer's behalf and activate it.
      *
-     * TODO (bolt 009 — checkout materialization): activation delegates to MaterializerInterface, which
-     * builds the native quote and drives the open -> activated transition. That interface deliberately
-     * has no preference until its own bolt ships (ADR-001), so injecting it here would break
-     * setup:di:compile today. Until then this method refuses loudly rather than half-working: a partial
-     * activation that stamped terms_accepted_at without materializing a cart would be worse than none.
+     * The thin, correct edge over the materializer: the two cross-cutting decisions are one-line
+     * delegations to their single homes, and everything hard about enabling — eligibility, stock,
+     * currency, verification, rollback, and bolt-008's idempotent re-enable — belongs to
+     * MaterializerInterface and is deliberately not duplicated or pre-empted here.
+     *
+     * The order is load-bearing. Ownership refuses FIRST, with the byte-identical 404 a nonexistent
+     * proposal produces (OwnershipValidator's oracle-closing rule), so a foreign caller learns nothing
+     * — not even that their terms flag was missing. The terms gate follows: enabling constitutes
+     * acceptance (FR-6), so a false or absent flag is a clean 400 with nothing written. Only then is
+     * terms_accepted_at stamped and saved — BEFORE materialization, outside its transaction (bolt-007
+     * design gate: a rolled-back materialization leaves the stamp on a still-open proposal, which is
+     * harmless because a re-enable re-stamps it). The materializer's own refusals propagate unwrapped,
+     * carrying their error codes to the edge (ADR-011).
      *
      * @inheritDoc
-     * @throws LocalizedException Always, until bolt 009 ships the materializer.
      */
     public function enable(int $proposalId, bool $acceptTerms): ProposalInterface
     {
-        throw new LocalizedException(__('Proposal activation is not available yet.'));
+        $proposal = $this->proposalRepository->get($proposalId);
+        $this->ownershipValidator->assertOwnedBy($proposal, $this->assertCustomerPlane('enable a sales proposal'));
+        $this->recordTermsAcceptance($proposal, $acceptTerms);
+        $this->materializer->materialize($proposalId);
+
+        return $this->proposalRepository->get($proposalId);
     }
 
     /**
@@ -276,6 +293,63 @@ class ProposalManagement implements ProposalManagementInterface
         throw new AuthorizationException(
             __('A %1 is not allowed to %2.', $actor->getActorType(), $operation)
         );
+    }
+
+    /**
+     * Refuse a customer-plane operation to anyone who is not a customer, and name the actor.
+     *
+     * The mirror of assertSalesPlane, for the one operation that belongs to the customer: enabling is
+     * accepting an offer, and an admin or integration must not accept terms on a customer's behalf.
+     * The `self` resource on the route already refuses foreign tokens over REST, but a resource
+     * attribute is one careless edit away from handing the operation to the wrong plane — so the rule
+     * is asserted here too, where it also protects the Hyvä controller (unit 007), which has no
+     * webapi.xml. Defense in depth, not duplication.
+     *
+     * @return int The authenticated customer's id — the identity the ownership check runs against.
+     * @throws AuthorizationException
+     */
+    private function assertCustomerPlane(string $operation): int
+    {
+        $actor = $this->actorResolver->resolve();
+
+        if ($actor->getActorType() === TransitionContext::ACTOR_CUSTOMER) {
+            return (int)$actor->getActorId();
+        }
+
+        throw new AuthorizationException(
+            __('A %1 is not allowed to %2.', $actor->getActorType(), $operation)
+        );
+    }
+
+    /**
+     * Enforce the explicit terms gate and stamp the acceptance moment (FR-6).
+     *
+     * Enabling constitutes acceptance of the terms and conditions, so the flag must be literally true
+     * — an absent flag deserializes to false and is refused identically. The refusal writes nothing:
+     * no timestamp, no status change, and the materializer is never reached. On acceptance the moment
+     * is stamped and saved BEFORE materialization, deliberately outside the materializer's transaction
+     * (bolt-007 design gate, candidate 2): the contract carries no accept_terms, so the stamp cannot
+     * share that boundary, and a stamp left by a rolled-back materialization is harmless — the next
+     * enable re-stamps it.
+     *
+     * @throws ProposalValidationException When the terms are not explicitly accepted.
+     * @throws \Magento\Framework\Exception\CouldNotSaveException When the stamp cannot be persisted.
+     */
+    private function recordTermsAcceptance(ProposalInterface $proposal, bool $acceptTerms): void
+    {
+        if (!$acceptTerms) {
+            throw new ProposalValidationException(
+                __(
+                    'Enabling sales proposal "%1" constitutes acceptance of its terms and conditions: '
+                    . 'accept_terms must be true.',
+                    (int)$proposal->getEntityId()
+                ),
+                ErrorCode::TERMS_NOT_ACCEPTED
+            );
+        }
+
+        $proposal->setTermsAcceptedAt((string)$this->dateTime->gmtDate());
+        $this->proposalRepository->save($proposal);
     }
 
     /**
