@@ -1,16 +1,15 @@
 <?xml version="1.0"?>
 <!--
     Preferences ship with their implementations (ADR-001). Bolt 002 registered the persistence core;
-    bolt 004 adds the management service and the two request contracts it consumes. The remaining
-    contracts of Vendor_SalesProposalApi stay without a preference until the bolt that ships their
-    concrete class arrives:
+    bolt 004 adds the management service and the two request contracts it consumes; bolt 007 adds the
+    materializer. The remaining contracts of Vendor_SalesProposalApi stay without a preference until the
+    bolt that ships their concrete class arrives:
 
-        MaterializerInterface       -> bolt 009 (checkout materialization)
         CartLockGuardInterface      -> bolt 010 (cart lock)
 
     An interface without a preference is harmless until something injects it, so compilation stays
-    green at every cut line — which is why ProposalManagement does not inject MaterializerInterface
-    and enable() refuses instead.
+    green at every cut line. ProposalManagement::enable() still refuses until bolt 009 wires it to the
+    materializer contract now shipped here.
 -->
 <config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="urn:magento:framework:ObjectManager/etc/config.xsd">
@@ -18,6 +17,13 @@
                 type="Vendor\SalesProposal\Model\ProposalRepository"/>
     <preference for="Vendor\SalesProposalApi\Api\ProposalManagementInterface"
                 type="Vendor\SalesProposal\Model\ProposalManagement"/>
+    <!--
+        The materializer contract lives in the Api module but ships its implementation here (ADR-003):
+        bolt 009's enable() delegates to it. MSI and tax contracts resolve to their own core
+        preferences, so no constructor wiring is needed beyond the type hints.
+    -->
+    <preference for="Vendor\SalesProposalApi\Api\MaterializerInterface"
+                type="Vendor\SalesProposal\Model\Materializer\ProposalMaterializer"/>
     <!--
         The read side is a contract of its own (bolt 005): management is the write contract, and ADR-010
         keeps it free of caller-supplied identity, while the customer-plane reads need the customerId the

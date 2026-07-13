@@ -367,6 +367,35 @@ class ProposalRepository implements ProposalRepositoryInterface, ResetAfterReque
     }
 
     /**
+     * Forget everything this request cached about one quite specific quote linkage.
+     *
+     * The materializer's rollback path needs this and nothing else (bolt 007). Inside its transaction it
+     * links a proposal to a freshly built quote and calls save(), which registers the proposal in the
+     * byQuoteId map. If the post-flight verification then fails, the outer transaction rolls the database
+     * back — but the in-memory map still holds a link the database no longer has. A same-request re-read
+     * (bolt 008's re-enable exercises exactly this) would then be handed a materialized_quote_id that
+     * points at a quote that was never committed, i.e. a stale negotiated price surviving a rollback:
+     * precisely the failure ADR-005 exists to prevent.
+     *
+     * Narrow on purpose: it drops the byQuoteId key and any proposal instance still parked under it in
+     * the byId map, and nothing else. It does NOT touch the byOrderId map, because a rolled-back
+     * activation never reaches an order. onRollback() also nulls materialized_quote_id in memory on the
+     * object it holds; this closes the one gap that method cannot reach — the private map key.
+     */
+    public function invalidate(int $quoteId): void
+    {
+        $cached = $this->byQuoteId[$quoteId] ?? null;
+        if ($cached !== null) {
+            $entityId = $cached->getEntityId();
+            if ($entityId !== null) {
+                unset($this->byId[$entityId]);
+            }
+        }
+
+        unset($this->byQuoteId[$quoteId]);
+    }
+
+    /**
      * Drop the identity maps at the end of a request.
      *
      * Under php-fpm the process dies and the maps die with it, but a message-queue consumer or an
