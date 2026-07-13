@@ -1,10 +1,11 @@
 ---
 intent: 001-immutable-quote-system
 phase: inception
-status: inception-complete
+status: approved
 created: 2026-07-11T16:02:47Z
-updated: 2026-07-11T20:31:17Z
-approved: 2026-07-11T20:31:17Z
+updated: 2026-07-13T15:03:02Z
+approved: 2026-07-13 (revision 2 CP2; original CP2 2026-07-11T20:31:17Z)
+revision: 2 — lifecycle split enabled/accepted + disable flow (CP1 2026-07-13)
 ---
 
 # Requirements: Immutable Quote System
@@ -35,7 +36,7 @@ FR-8, FR-11, FR-13 and the currency/tax decisions below.
 | Address micro-table proliferation | 8–10 auxiliary tables + JOIN fan-out collapse to 2 tables; proposal load = 2 queries | Must |
 | Full API-first management | Complete CRUD + lifecycle REST API, 2 auth planes, SearchCriteria support | Must |
 | Audit compliance | Every state change and blocked attempt logged (who/what/when/IP/result) | Must |
-| Customer multi-quote UX | Customer can list, view, switch between, and check out multiple quotes | Must |
+| Customer multi-quote UX | Customer can list, view, switch between, and check out multiple quotes — and leave a locked cart to resume normal shopping at any time | Must |
 
 ---
 
@@ -62,12 +63,43 @@ FR-8, FR-11, FR-13 and the currency/tax decisions below.
 
 ### FR-3: Lifecycle State Machine
 - **Description**: Proposal status is a stored first-class field managed by a single
-  `StateMachine` class: `draft → open → activated → ordered`, plus `revoked` (from
-  draft/open) and `expired` (from open). Every transition dispatches a domain event and
-  writes an audit record. No other class sets the status field.
+  `StateMachine` class: `draft → open → enabled`, then `enabled ⇄ accepted`
+  (disable / re-enable), `enabled → ordered`, plus `revoked` (from draft/open) and
+  `expired` (from open). Every transition dispatches a domain event and writes an
+  audit record. No other class sets the status field.
+
+  **Revised 2026-07-13 (CP1 revision 2)** — the former single `activated` status
+  conflated two distinct business facts and is split:
+  - **`enabled`** — the proposal's materialized cart IS the customer's current active
+    cart. Invariant: a customer has **at most one** `enabled` proposal at any time.
+  - **`accepted`** — terms were accepted and the offer is binding (materialized cart
+    kept, locked, inactive), but it is not the customer's current cart.
+
+  Cart focus is therefore a stored, audited state — not a derived projection. Two
+  rules keep the single-enabled invariant true:
+  - Enabling proposal B while proposal A is `enabled` **automatically transitions A
+    `enabled → accepted`** (audited, event-dispatching) in the same operation, before
+    B becomes `enabled`.
+  - `accepted` is binding: `revoked` remains reachable only from draft/open, and
+    expiry never applies past `open` (an accepted offer does not lapse — ADR-009
+    unchanged).
+
+  **Migration (pre-production, breaking change accepted)**: the `activated_at` column
+  is renamed `enabled_at` via declarative schema (first-enablement moment;
+  `terms_accepted_at` unchanged). The data patch remapping stored `activated` rows
+  (active-cart row → `enabled`, others → `accepted`) is **deferred** (user decision
+  2026-07-13, bolt 018 Stage 2): no existing-data migration for now — pre-existing
+  `activated` rows require a documented manual UPDATE or a dev-data reset.
+  Constants, REST payloads, event names (FR-14), audit lines, and UI labels (FR-16)
+  follow the rename; no `activated` vocabulary survives.
 - **Acceptance Criteria**: Each legal transition succeeds and persists; every illegal
-  transition throws `InvalidTransitionException` (unit-tested for the full matrix);
-  status never recomputed from other sources (except read-time expiry derivation, FR-10).
+  transition throws `InvalidTransitionException` (unit-tested for the full matrix,
+  including the new bidirectional pair and the still-illegal self-transitions);
+  enabling a second proposal demotes the first to `accepted` with its own event and
+  audit line, and an integration test proves at most one `enabled` proposal per
+  customer; `accepted → ordered` is illegal (checkout requires the cart to be active,
+  hence `enabled`); status never recomputed from other sources (except read-time
+  expiry derivation, FR-10); the migration data patch maps existing rows correctly.
 - **Priority**: Must
 
 ### FR-4: Full Repository Contract
@@ -80,7 +112,7 @@ FR-8, FR-11, FR-13 and the currency/tax decisions below.
     fee, whose explanation lives only on the proposal;
   - a proposal without an order **can** be deleted, and **its materialized quote is deleted with it**.
     This is a security rule, not housekeeping: the cart lock guard decides lock state by asking
-    `getByQuoteId()`, so deleting an `activated` proposal would leave the customer's cart *unlocked*,
+    `getByQuoteId()`, so deleting an `enabled` (or `accepted`) proposal would leave its kept cart *unlocked*,
     and a qty change then wipes `custom_price` via core's `Quote\Item\Updater` — one call that drops
     the negotiated prices out of a live cart. Cascading the delete leaves no cart to unlock.
   **Resulting invariant: a materialized quote exists only while its proposal exists.**
@@ -101,16 +133,16 @@ FR-8, FR-11, FR-13 and the currency/tax decisions below.
   leak); API test covers cross-customer denial.
 - **Priority**: Must
 
-### FR-6: Activation & Materialization
+### FR-6: Enablement & Materialization
 - **Description**: Customer enables an `open` proposal → `ProposalMaterializer` builds a
   native Magento quote: deactivate current active cart (kept), create quote, add items
   with negotiated prices **converted base → display currency via `PriceCurrency::convert()`
   before `setCustomPrice()`/`setOriginalCustomPrice()`**, apply fees, link
-  `materialized_quote_id`, transition `open → activated`. Enabling constitutes T&C
-  acceptance (APPROACH §3: `terms_accepted_at` replaces the TermsAndConditions
+  `materialized_quote_id`, transition `open → enabled`. First-time enabling constitutes
+  T&C acceptance (APPROACH §3: `terms_accepted_at` replaces the TermsAndConditions
   micro-table): the request must carry explicit `accept_terms: true`; the service
   records `terms_accepted_at` (UTC) before materialization and the transition stamps
-  `activated_at`. Pre-flight checks: proposal
+  `enabled_at`. Pre-flight checks: proposal
   `currency_code` matches the website's current base currency (refuse with clear error
   otherwise); all SKUs salable in requested qty (block activation with actionable
   message otherwise — never silently reduce qty);
@@ -136,23 +168,39 @@ FR-8, FR-11, FR-13 and the currency/tax decisions below.
   have aborted and no customer could accept an offer**. The verification pins the
   *negotiated* money, which is the money the module exists to protect; tax and shipping
   are Magento's to add on top.
-  Re-enable is idempotent: it switches the already-materialized cart back to active — **or
-  re-materializes a fresh one when that cart no longer exists** (ADR-013). Magento deletes old quotes
-  on a schedule, so "the cart is still there" is not an assumption the flow may make.
+  **Re-enable (revised 2026-07-13, CP1 revision 2)** is a real transition
+  `accepted → enabled` (event + audit, no longer a status-silent convergence): it
+  switches the kept materialized cart back to active — **or re-materializes a fresh one
+  when that cart no longer exists** (ADR-013; Magento deletes old quotes on a schedule,
+  so "the cart is still there" is not an assumption the flow may make) — and demotes any
+  other `enabled` proposal to `accepted` first (FR-3). Re-enable does **NOT** require or
+  re-record terms acceptance: `accept_terms` is required only on the `open → enabled`
+  transition; on re-enable it is ignored and `terms_accepted_at` is never overwritten —
+  the UI shows the original acceptance date instead of a checkbox (FR-16). Enabling an
+  already-`enabled` proposal remains a service-level idempotent no-op (self-transitions
+  stay illegal in the matrix, ADR-008).
 - **Acceptance Criteria**: Integration test with differing display currency proves
   `quote_item.base_price` equals the negotiated base price and that
   `quote.base_subtotal + fee segment` equals the proposal total after full
   `collectTotals()` — **including in a store with tax configured and a shipping method
-  selected**, where `base_grand_total` legitimately exceeds the proposal total; activation
+  selected**, where `base_grand_total` legitimately exceeds the proposal total; enablement
   with out-of-stock SKU is blocked, audited, and dispatches an event; a negotiated-total
   mismatch rolls back (no half-materialized quote, no status change); double-enable
-  creates no second quote.
+  creates no second quote and no second event; re-enable of an `accepted` proposal
+  succeeds **without** `accept_terms`, restores the negotiated cart byte-identically,
+  dispatches `salesproposal_enabled`, and leaves `terms_accepted_at` untouched.
 - **Priority**: Must
 
 ### FR-7: Modification Prevention (CartLockGuard)
 - **Description**: One `CartLockGuard::assertMutable(quote, operation)` service is the
   only place deciding lock state (lookup by `materialized_quote_id`, request-cached).
   It throws `ProposalLockedException` with a context-aware, actionable message.
+  **Revision 2**: lock state = linkage found AND proposal status in **{`enabled`,
+  `accepted`}** — an `accepted` proposal's kept inactive cart stays locked (it is a
+  binding offer awaiting re-enable); `ordered` stays unlocked as before. The
+  pre-revision check was a single equality against `activated` (CartLockGuard.php:65),
+  so this is a deliberate behavioral change shipped with the rename (story 011), not
+  a side effect.
 
   **The rule (corrected 2026-07-12 — see ADR-012): immutability is about the OFFER, not
   about the TRANSACTION.** The guard blocks what would change what was negotiated; it must
@@ -213,8 +261,9 @@ FR-8, FR-11, FR-13 and the currency/tax decisions below.
   exactly as on any cart (corrected 2026-07-12, ADR-012 — the earlier "addresses/shipping
   presented from fixed data" is dropped: the proposal carries no addresses, and the guard
   no longer blocks the checkout steps). The items and their negotiated prices are what is
-  fixed. On order placement an observer transitions the proposal `activated → ordered`,
-  stores `order_id`; the lock releases naturally (quote becomes inactive).
+  fixed. On order placement an observer transitions the proposal `enabled → ordered`,
+  stores `order_id`; the lock releases naturally (quote becomes inactive). `accepted →
+  ordered` does not exist: checkout requires the proposal's cart to be the active cart.
   The fee reaches the order without a single new column on a core table: it is summed into
   `quote.base_grand_total`, which `fieldset.xml` copies quote → order.
   **The order references its proposal through extension attributes, not a column (ADR-013)**:
@@ -267,8 +316,11 @@ FR-8, FR-11, FR-13 and the currency/tax decisions below.
   `DELETE /V1/sales-proposals/:id` (revoke).
   Customer plane (`self` resource + service-layer ownership check):
   `GET /V1/sales-proposals/mine` · `GET /V1/sales-proposals/mine/:id` ·
-  `POST /V1/sales-proposals/mine/:id/enable` (body `accept_terms: true` required —
-  otherwise 400 `terms_not_accepted`, materializer never invoked).
+  `POST /V1/sales-proposals/mine/:id/enable` (body `accept_terms: true` required only
+  when the proposal is `open` — otherwise 400 `terms_not_accepted`, materializer never
+  invoked; on re-enable of an `accepted` proposal the field is ignored, FR-6) ·
+  `POST /V1/sales-proposals/mine/:id/disable` (revision 2 — FR-17: `enabled → accepted`,
+  restores normal shopping; 400 `proposal_not_enabled` when the proposal is not `enabled`).
   `webapi.xml` and `acl.xml` live in the **Api module** (MSI precedent). Input
   validation at the service layer; errors carry HTTP-correct status + `error_code`.
 - **Acceptance Criteria**: API tests per endpoint: happy path, 401 (no token),
@@ -305,7 +357,11 @@ FR-8, FR-11, FR-13 and the currency/tax decisions below.
 
 ### FR-14: Domain Events
 - **Description**: Typed payload objects (no raw arrays) for:
-  `salesproposal_created`, `salesproposal_opened`, `salesproposal_activated`,
+  `salesproposal_created`, `salesproposal_opened`, `salesproposal_enabled` (renamed
+  from `salesproposal_activated`, revision 2 — dispatched on both `open → enabled` and
+  `accepted → enabled`, payload carries the source status), `salesproposal_disabled`
+  (new — `enabled → accepted`, carries whether it was an explicit disable or an
+  auto-demotion by enabling another proposal, and that other proposal's id),
   `salesproposal_revoked`, `salesproposal_expired`, `salesproposal_ordered`,
   `salesproposal_modification_blocked` (quote_id, proposal_id, operation, actor).
 - **Acceptance Criteria**: Each state machine transition and each guard block
@@ -332,11 +388,47 @@ FR-8, FR-11, FR-13 and the currency/tax decisions below.
   banner linking to the proposal, minicart badge via customer-section data); guard
   errors surface as the actionable message (JSON + `error_code` for AJAX, message
   block for page requests). CSP-compliant (no `unsafe-inline` assumptions, Magento 2.4.4+).
-- **Acceptance Criteria**: Account section renders both proposal states; enable flow
-  activates the cart and redirects to cart/checkout; locked cart renders disabled
-  controls and the explanatory banner; checkout completes (Hyvä Checkout or Luma
-  fallback); all output escaped via `$escaper`.
+
+  **Status presentation (revision 2)**: customer-facing labels follow the split
+  lifecycle — `enabled` renders as **"In your cart"** (distinct badge), `accepted` as
+  **"Accepted"**; at most one proposal ever shows "In your cart". The enable form has
+  two honest variants: first-time accept (`open`) shows the T&C checkbox and "Accept
+  and enable"; re-enable (`accepted`) shows **no checkbox** but the line "Terms
+  accepted on {date}" and a "Switch to this proposal" button. The locked-cart banner
+  and the `enabled` proposal's detail page both offer a **"Resume normal shopping"**
+  disable action (POST with form_key, delegating to FR-17's service in ≤3 lines).
+- **Acceptance Criteria**: Account section renders draft/open/enabled/accepted/
+  ordered/revoked/expired labels with "In your cart" unique per customer; enable flow
+  activates the cart and redirects to cart/checkout; re-enable form shows acceptance
+  date and no T&C checkbox; disable action restores the previous cart and redirects
+  with a confirmation message; locked cart renders disabled controls and the
+  explanatory banner; checkout completes (Hyvä Checkout or Luma fallback); all output
+  escaped via `$escaper`.
 - **Priority**: Should (test-mandated but explicitly lower priority: 80/20 split)
+
+### FR-17: Disable & Resume Normal Shopping (revision 2, 2026-07-13)
+- **Description**: A customer can leave a locked proposal cart without ordering:
+  `ProposalManagementInterface::disable(proposalId)` transitions `enabled → accepted`
+  through the state machine (event + audit), keeps the materialized cart (locked,
+  deactivated — never deleted; the proposal stays binding and re-enable-able), and
+  restores the customer's **most recent ordinary kept cart** — the latest inactive
+  quote that is NOT a proposal-materialized cart (`getByQuoteId()` negative) — as the
+  active cart, re-collecting totals on reactivation. When no such cart exists (first
+  purchase, or `CleanExpiredQuotes` removed it), a fresh empty active cart is created.
+  Disabling **never implicitly re-enables another proposal** — resuming a different
+  proposal is always an explicit re-enable (FR-6). Ownership validated in the service
+  layer; disabling a proposal that is not `enabled` fails 400 `proposal_not_enabled`
+  (no state change, audited as a blocked action). Exposed on the customer plane REST
+  route (FR-12) and the storefront (FR-16).
+- **Acceptance Criteria**: Integration test: enable a proposal on top of a non-empty
+  cart, disable, and the original cart is active again with its items and totals
+  intact while the proposal reads `accepted` and its kept cart remains locked;
+  disable with no prior cart yields an empty active cart; a subsequent re-enable
+  restores the negotiated cart byte-identically; `salesproposal_disabled` dispatched
+  and audited exactly once per disable; disable on `open`/`accepted`/`ordered`
+  proposals returns 400 `proposal_not_enabled`; API test covers the new route's happy
+  path, 401, cross-customer denial, and 400 matrix.
+- **Priority**: Must
 
 ---
 
@@ -406,6 +498,10 @@ observability) — not duplicated here.
   module; `ProposalLockedException` must extend exception types declared by the
   plugged core methods (`LocalizedException` family) to keep `@throws` compatibility
 - Simple products only (v1); registered customers only (no guest flow)
+- **Revision-2 migration**: the `activated` → `enabled`/`accepted` rename ships as a
+  declarative-schema column rename (`activated_at` → `enabled_at`) plus a data patch
+  remapping stored statuses (active materialized quote → `enabled`, else `accepted`);
+  pre-production, so no API versioning shim is kept
 - GraphQL, Multishipping, B2B NegotiableQuote coexistence, customer notifications:
   **out of scope**, documented with extension paths in ARCHITECTURE.md
 - Required deliverable docs: ARCHITECTURE.md, README.md, API_DOCUMENTATION.md,
@@ -443,3 +539,8 @@ observability) — not duplicated here.
 | Cart rules on materialized quotes | User | 2026-07-11 | Resolved: excluded (CP1-B) |
 | Fees taxable? | User | 2026-07-11 | Resolved: taxable, pre-tax collector (CP1-C) |
 | Currency model | User | 2026-07-11 | Resolved: base-currency pricing + snapshot column (CP1-D) |
+| Cart-focus representation: stored status vs derived | User | 2026-07-13 | Resolved: stored pair `enabled` ⇄ `accepted`, audited transitions (CP1 rev2-A) |
+| Disable flow cart restoration | User | 2026-07-13 | Resolved: restore most recent ordinary kept cart, fresh empty fallback (CP1 rev2-B) |
+| T&C on re-enable | User | 2026-07-13 | Resolved: no re-prompt; `accept_terms` only on `open → enabled` (CP1 rev2-C) |
+| `activated` vocabulary migration | User | 2026-07-13 | Resolved: full rename incl. events, columns, data patch (CP1 rev2-D) |
+| Revoke from accepted | User | 2026-07-13 | Resolved: no — accepted is binding; revoke stays draft/open only (CP1 rev2-E) |

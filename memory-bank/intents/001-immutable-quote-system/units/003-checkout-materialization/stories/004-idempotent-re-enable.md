@@ -13,6 +13,14 @@ depends_on: [001-materializer-quote-build]
 
 # Story: 004-idempotent-re-enable
 
+> **⚠️ Revision 2 (2026-07-13) — transition semantics superseded by story
+> 006-re-enable-as-transition.** The lifecycle split (`activated` → `enabled` ⇄
+> `accepted`) makes re-enable a REAL `accepted → enabled` state-machine transition with
+> its own event and audit line; "no transition, no event" below described the old
+> single-status model and no longer holds. The cart mechanics this story built —
+> switch-back, vanished-cart re-materialization (ADR-013), byte-identical totals,
+> single-active-cart determinism — remain the implementation core and stay in force.
+
 ## User Story
 
 **As a** registered customer juggling multiple proposals and a regular cart

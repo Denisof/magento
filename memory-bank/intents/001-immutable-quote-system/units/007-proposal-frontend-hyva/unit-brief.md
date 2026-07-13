@@ -3,12 +3,19 @@ unit: 007-proposal-frontend-hyva
 intent: 001-immutable-quote-system
 unit_type: frontend-hyva
 phase: inception
-status: ready
-created: 2026-07-11T20:35:00Z
-updated: 2026-07-11T20:35:00Z
+status: complete
+created: '2026-07-11T20:35:00Z'
+updated: '2026-07-13T15:03:02Z'
 ---
 
 # Unit Brief: Proposal Frontend (Hyvä)
+
+> **Revision 2 (CP2 approved 2026-07-13).** Story 007 (bolt 021): status labels split
+> — `enabled` renders as a unique "In your cart" badge, `accepted` as "Accepted"; the
+> re-enable form drops the T&C checkbox for "Terms accepted on {date}" + "Switch to
+> this proposal"; locked-cart banner and enabled proposal detail gain "Resume normal
+> shopping" (new Disable controller, form_key/CSRF, ≤3-line delegation, sections
+> invalidation). Live browser verification required (bolt-017 lesson).
 
 ## Purpose
 
@@ -75,8 +82,8 @@ domain and API remain fully functional without it.
 
 | Metric | Count |
 |--------|-------|
-| Total Stories | 4 |
-| Must Have | 0 |
+| Total Stories | 6 |
+| Must Have | 2 |
 | Should Have | 4 |
 | Could Have | 0 |
 
@@ -84,10 +91,12 @@ domain and API remain fully functional without it.
 
 | Story ID | Title | Type | Priority | Status |
 |----------|-------|------|----------|--------|
-| 001-hyva-module-skeleton | Skeleton + Tailwind registration | frontend-hyva | Should | Planned |
-| 002-my-proposals-account-section | List + detail + nav + ViewModels | frontend-hyva | Should | Planned |
-| 003-enable-controller | CSRF POST enable + redirect | frontend-hyva | Should | Planned |
-| 004-locked-cart-ux | Disabled controls, banner, minicart badge | frontend-hyva | Should | Planned |
+| 001-hyva-module-skeleton | Skeleton + Tailwind registration | frontend-hyva | Should | Complete |
+| 002-my-proposals-account-section | List + detail + nav + ViewModels | frontend-hyva | Should | Complete |
+| 003-enable-controller | CSRF POST enable + redirect | frontend-hyva | Should | Complete |
+| 004-locked-cart-ux | Disabled controls, banner, minicart badge | frontend-hyva | Should | Complete |
+| 005-locked-cart-ux-defects | Fix Hyvä control disabling, checkout-page coverage, activated re-enable | frontend-hyva | Must | Complete |
+| 006-cart-lock-status-and-configure-guard | Fix CartLockStatus quote resolution, neutralize Edit anchor, add GuardCartConfigure, rebuild Tailwind CSS | frontend-hyva | Must | Complete |
 
 ---
 
@@ -161,6 +170,8 @@ None — reads via ViewModels / service contracts.
 |------|------|---------|-----------|
 | 013-proposal-frontend-hyva | simple | 001, 002 | Skeleton + account section |
 | 014-proposal-frontend-hyva | simple | 003, 004 | Enable flow + locked-cart UX |
+| 016-proposal-frontend-hyva | simple | 005 | Replan: fix locked-cart UX coverage gaps found post-release |
+| 017-proposal-frontend-hyva | simple | 006 | Replan: fix CartLockStatus quote-resolution bug + 3 more defects found live-verifying bolt 016 |
 
 ---
 

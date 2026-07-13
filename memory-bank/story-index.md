@@ -1,10 +1,11 @@
 # Global Story Index
 
 ## Overview
-- **Total stories**: 38
+- **Total stories**: 46
 - **Generated**: 0
-- **Completed**: 38 (✅ COMPLETE)
-- **Last updated**: 2026-07-13T14:00:00Z
+- **Completed**: 40
+- **Planned**: 6 (revision 2 — lifecycle split enabled/accepted + disable flow, CP2 approved 2026-07-13)
+- **Last updated**: 2026-07-13T15:03:02Z (revision 2 stories appended)
 
 ---
 
@@ -12,7 +13,7 @@
 
 ### 001-immutable-quote-system
 
-#### Unit 001-proposal-domain (module) — 10 stories
+#### Unit 001-proposal-domain (module) — 12 stories
 
 - [x] **001-module-skeletons** (module): Backend module skeletons + sequence - Must - ✅ COMPLETE → bolt 001-proposal-domain
 - [x] **002-di-preferences-and-acl-root** (module): DI preferences + ACL umbrella root - Must - ✅ COMPLETE → bolt 001-proposal-domain
@@ -24,8 +25,10 @@
 - [x] **008-audit-trail-observer** (module): JSON audit log observer - Must - ✅ COMPLETE → bolt 003-proposal-domain
 - [x] **009-expiration-cron** (cron): Cron + read-time expiry derivation - Must - ✅ COMPLETE → bolt 003-proposal-domain
 - [x] **010-linkage-integrity** (module): order_id index, getByOrderId, conditional delete + quote cascade, order extension attributes - Must - ✅ COMPLETE → bolt 015-proposal-domain *(replan: defects found in bolt 006's design — ADR-013)*
+- [ ] **011-lifecycle-split-state-machine** (module): Split activated → enabled ⇄ accepted; renamed events + disabled payload - Must - ⏳ PLANNED → bolt 018-proposal-domain *(revision 2)*
+- [ ] **012-status-rename-migration** (model): status data patch for existing rows - Must - ⏸ DEFERRED *(user, 2026-07-13: no data migration now; schema rename absorbed into story 011 / bolt 018)*
 
-#### Unit 002-proposal-management-api (api) — 6 stories
+#### Unit 002-proposal-management-api (api) — 7 stories
 
 - [x] **001-create-proposal-service** (module): create + open/revoke via StateMachine - Must - ✅ COMPLETE → bolt 004-proposal-management-api
 - [x] **002-draft-item-management** (module): Draft-only item mutations - Must - ✅ COMPLETE → bolt 004-proposal-management-api
@@ -33,14 +36,17 @@
 - [x] **004-sales-plane-rest-routes** (api): webapi.xml + acl.xml sales plane - Must - ✅ COMPLETE → bolt 005-proposal-management-api
 - [x] **005-customer-mine-endpoints** (api): /mine + ownership validation - Must - ✅ COMPLETE → bolt 005-proposal-management-api
 - [x] **006-enable-endpoint-delegation** (api): POST /mine/:id/enable → materializer - Must - ✅ COMPLETE → bolt 009-proposal-management-api
+- [ ] **007-disable-endpoint-and-terms-gating** (api): POST /mine/:id/disable + status-conditional accept_terms - Must - ⏳ PLANNED → bolt 020-proposal-management-api *(revision 2)*
 
-#### Unit 003-checkout-materialization (orders) — 5 stories
+#### Unit 003-checkout-materialization (orders) — 7 stories
 
 - [x] **001-materializer-quote-build** (orders): Quote build with converted custom prices - Must - ✅ COMPLETE → bolt 007-checkout-materialization
 - [x] **002-activation-preflight-checks** (orders): Currency + salability gates - Must - ✅ COMPLETE → bolt 007-checkout-materialization
 - [x] **003-total-verification-rollback** (orders): base_grand_total check + rollback - Must - ✅ COMPLETE → bolt 007-checkout-materialization
 - [x] **004-idempotent-re-enable** (orders): Re-enable switches existing cart - Must - ✅ COMPLETE → bolt 008-checkout-materialization
 - [x] **005-order-placed-observer** (orders): activated → ordered + order_id - Must - ✅ COMPLETE → bolt 008-checkout-materialization
+- [ ] **006-re-enable-as-transition** (orders): accepted → enabled transition + auto-demotion + terms gate - Must - ⏳ PLANNED → bolt 019-checkout-materialization *(revision 2; supersedes 004's transition semantics)*
+- [ ] **007-disable-resume-shopping** (orders): enabled → accepted, restore ordinary kept cart (FR-17) - Must - ⏳ PLANNED → bolt 019-checkout-materialization *(revision 2)*
 
 #### Unit 004-cart-lock-guard (module) — 6 stories
 
@@ -64,23 +70,32 @@
 - [x] **003-backpressure-config-wiring** (configuration): system.xml + di.xml composites - Must - ✅ COMPLETE → bolt 012-api-rate-limiting
 - [x] **004-retry-after-plugin** (module): Retry-After header on 429 - Must - ✅ COMPLETE → bolt 012-api-rate-limiting
 
-#### Unit 007-proposal-frontend-hyva (frontend-hyva) — 4 stories
+#### Unit 007-proposal-frontend-hyva (frontend-hyva) — 7 stories
 
 - [x] **001-hyva-module-skeleton** (frontend-hyva): Skeleton + Tailwind registration - Should - ✅ COMPLETE → bolt 013-proposal-frontend-hyva
 - [x] **002-my-proposals-account-section** (frontend-hyva): List + detail + ViewModels - Should - ✅ COMPLETE → bolt 013-proposal-frontend-hyva
 - [x] **003-enable-controller** (frontend-hyva): CSRF POST enable + redirect - Should - ✅ COMPLETE → bolt 014-proposal-frontend-hyva
 - [x] **004-locked-cart-ux** (frontend-hyva): Disabled controls + banner + badge - Should - ✅ COMPLETE → bolt 014-proposal-frontend-hyva
+- [x] **005-locked-cart-ux-defects** (frontend-hyva): Fix Hyvä control disabling, checkout-page coverage, activated re-enable - Must - ✅ COMPLETE → bolt 016-proposal-frontend-hyva *(replan: defects found in bolt 014's shipped UX)*
+- [x] **006-cart-lock-status-and-configure-guard** (frontend-hyva): Fix CartLockStatus quote resolution, neutralize Edit anchor, add GuardCartConfigure, rebuild Tailwind CSS - Must - ✅ COMPLETE → bolt 017-proposal-frontend-hyva *(replan: defects found live-verifying bolt 016)*
+- [ ] **007-status-labels-and-switch-ux** (frontend-hyva): "In your cart"/"Accepted" badges, switch form w/o T&C re-prompt, "Resume normal shopping" - Must - ⏳ PLANNED → bolt 021-proposal-frontend-hyva *(revision 2)*
 
 ---
 
 ## Stories by Status
 
-- **Planned**: 0
+- **Planned**: 5 (revision 2 → bolts 018, 019, 020, 021)
+- **Deferred**: 1 (012-status-rename-migration — no data migration wanted now)
 - **Generated**: 0
 - **In Progress**: 0
-- **Completed**: 38
+- **Completed**: 40
 
 ## Stories by Priority
 
-- **Must**: 34
+- **Must**: 42
+- **Should**: 4 (frontend-hyva originals, FR-16 — 80/20 split)
+
+## Stories by Priority
+
+- **Must**: 36
 - **Should**: 4 (all frontend-hyva, FR-16 — 80/20 split)

@@ -94,3 +94,26 @@ started: 2026-07-11T21:05:00Z
   Env note: the integration sandbox caches events.xml/di.xml — any bolt changing them
   must clear dev/tests/integration/tmp/sandbox-*/var/cache or its tests will lie.
   Commits: 8da5707 (lifecycle), 83dca7a (expiry guard + 3 fixes), 66ab460 (integration).
+
+- **2026-07-13T15:59:07Z**: 018-proposal-domain started - Stage 1: domain-model
+  (revision 2 — lifecycle split enabled ⇄ accepted + vocabulary/schema migration;
+  stories 011, 012). Prior-ADR constraints loaded: ADR-015 (lock derived from status —
+  the derivation SET must widen to {enabled, accepted}), ADR-007 (+bolt-007 amendment),
+  ADR-008, ADR-009, ADR-005, ADR-011, ADR-010.
+- **2026-07-13T16:05:00Z**: 018-proposal-domain stage-complete - domain-model → technical-design
+- **2026-07-13T16:10:00Z**: 018-proposal-domain scope change (Stage 2 checkpoint) -
+  story 012 data patch DEFERRED by user ("no migration for existing data right now");
+  db_schema rename absorbed into story 011; bolt 018 now carries story 011 only.
+  Pre-existing 'activated' rows: documented manual UPDATE / dev-data reset.
+- **2026-07-13T16:12:00Z**: 018-proposal-domain stage-complete - technical-design → adr-analysis
+- **2026-07-13T16:15:00Z**: 018-proposal-domain stage-complete - adr-analysis → implement
+  (ADR-015 amended in place: lock derivation set {enabled, accepted} + rename substitution rule)
+- **2026-07-13T17:30:00Z**: 018-proposal-domain stage-complete - implement → test
+  (codebase-wide rename under the substitution rule; guard set-membership; schema rename;
+  new/renamed payloads; 41-file sweep)
+- **2026-07-13T17:58:59Z**: 018-proposal-domain stage-complete - test → done.
+  Gates: 487/487 unit, PHPCS clean, 153/153 SalesProposal integration, 11/11 Hyvä proposal
+  controllers, 40/47 API (all rename-touched green). Pre-existing env failures attributed
+  by stash A/B: CartLockBannerTest (core fixture vs sample-data test DB), RateLimitTest
+  (token-service login, file untouched). setup:upgrade applied; 3 legacy 'activated' dev
+  rows remapped by the documented manual UPDATE (story 012 patch deferred by user).

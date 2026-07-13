@@ -1,5 +1,5 @@
 ---
-last_updated: 2026-07-12T23:30:00Z
+last_updated: 2026-07-13T16:15:00Z
 total_decisions: 15
 ---
 
@@ -23,7 +23,7 @@ Use this to find relevant prior decisions when working on related features.
 - **Date**: 2026-07-12
 - **Bolt**: 010-cart-lock-guard (cart-lock-guard)
 - **Path**: `bolts/010-cart-lock-guard/adr-015-the-lock-is-derived-and-enforced-at-the-funnels.md`
-- **Summary**: A quote is locked iff its proposal is `activated` — derived from the aggregate, never stored, so no flag can be forgotten. The guard is STATELESS (`assertMutable(int $quoteId, string $operation)`; the repository's identity map is the only cache) and plugs the narrowest funnel of each plane, never `CartRepository::save`, which cannot tell an offer change from a checkout step. Adds the seam FR-7 forgot: the storefront cart page (`Checkout\Model\Cart` + `UpdateItemQty` controller) bypasses `CartItemRepositoryInterface` entirely, and an unguarded storefront qty change makes core's `Quote\Item\Updater` wipe `custom_price`. Blocked attempts are recorded via a non-throwing audit-only actor path (guests recorded, never refused-to-record).
+- **Summary**: A quote is locked iff its proposal's status ∈ {`enabled`, `accepted`} (amended 2026-07-13, bolt 018 — was: `activated`, before the revision-2 lifecycle split; an accepted proposal's kept inactive cart stays locked). Derived from the aggregate, never stored, so no flag can be forgotten. The guard is STATELESS (`assertMutable(int $quoteId, string $operation)`; the repository's identity map is the only cache) and plugs the narrowest funnel of each plane, never `CartRepository::save`, which cannot tell an offer change from a checkout step. Adds the seam FR-7 forgot: the storefront cart page (`Checkout\Model\Cart` + `UpdateItemQty` controller) bypasses `CartItemRepositoryInterface` entirely, and an unguarded storefront qty change makes core's `Quote\Item\Updater` wipe `custom_price`. Blocked attempts are recorded via a non-throwing audit-only actor path (guests recorded, never refused-to-record).
 - **Read when**: Adding any new cart mutation path (which funnel does it flow through?); tempted to cache lock state or store a lock flag; adding a plugin on the quote persistence layer; wiring bolt 011's login-merge/admin seams; handling GraphQL or Multishipping later; wondering why the guard takes an id and not a quote.
 
 ### ADR-014: Rate limiting rides core Backpressure — we register, we do not enforce

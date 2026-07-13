@@ -5,10 +5,16 @@ unit_type: api
 phase: inception
 status: ready
 created: 2026-07-11T20:35:00Z
-updated: 2026-07-11T20:35:00Z
+updated: 2026-07-13T15:03:02Z
 ---
 
 # Unit Brief: Proposal Management API
+
+> **Revision 2 (CP2 approved 2026-07-13).** Story 007 (bolt 020) adds
+> `POST /V1/sales-proposals/mine/:id/disable` (FR-17) and makes `accept_terms`
+> status-conditional on the enable route: required for `open → enabled` only, ignored
+> on re-enable of an `accepted` proposal. New error code `proposal_not_enabled`;
+> Backpressure typeId `proposal-disable`.
 
 ## Purpose
 

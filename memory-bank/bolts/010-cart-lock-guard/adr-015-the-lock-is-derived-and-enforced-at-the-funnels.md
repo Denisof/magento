@@ -51,3 +51,34 @@ explicit guest/unknown actor instead of throwing; a recording failure must never
   documented out of scope with the extension path in ARCHITECTURE.md.
 - Story 001's contradictory late AC and story 002's seam list were amended at the design gate;
   FR-7's seam list now names the storefront plane.
+
+## Amended 2026-07-13 (bolt 018 — revision 2 lifecycle split)
+
+**Decision 1's derivation set widens: a quote is locked iff its proposal's status ∈
+{`enabled`, `accepted`}.** The single `activated` status was split (CP1/CP2 revision 2)
+into `enabled` (this proposal's materialized cart IS the customer's active cart — at
+most one per customer) and `accepted` (terms signed, offer binding, cart kept but
+inactive; the customer may disable a proposal to resume normal shopping and re-enable
+it later).
+
+The kept, inactive cart of an `accepted` proposal MUST stay locked: it still holds the
+negotiated `custom_price` values, and it will become the active cart again on
+re-enable. Under single equality against the renamed `enabled`, that kept cart would
+have been mutable — and one storefront qty change makes core's `Quote\Item\Updater`
+wipe `custom_price` (the exact hole decision 3 closed for active carts). The guard's
+one comparison (CartLockGuard.php:65) therefore becomes set membership. `ordered`
+stays outside the set — unchanged: the offer became an order, the lock releases with
+the transaction.
+
+**Rename substitution rule (applies codebase-wide in bolt 018):** every pre-split
+`status === STATUS_ACTIVATED` site meant "post-acceptance" and is mechanically
+replaced with `in [STATUS_ENABLED, STATUS_ACCEPTED]` — preserving pre-split behavior
+exactly, since old `activated` covered both new states. The one exception is the
+order-placed observer, which becomes `=== STATUS_ENABLED`: only an enabled proposal's
+cart can reach checkout (the matrix forbids `accepted → ordered`). This rule is what
+keeps bolts 018 → 019 → 020 → 021 individually deployable.
+
+**Read when (additional)**: touching any status comparison anywhere in the module;
+implementing the disable/re-enable flows (bolt 019); wondering why a parked, inactive
+cart still refuses mutations; tempted to key the lock on `is_active` or on `enabled`
+alone.

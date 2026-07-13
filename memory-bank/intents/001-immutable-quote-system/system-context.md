@@ -2,7 +2,7 @@
 intent: 001-immutable-quote-system
 phase: inception
 status: context-defined
-updated: 2026-07-11T20:31:17Z
+updated: 2026-07-13T15:03:02Z (revision 2 — enabled/accepted lifecycle split, disable flow)
 ---
 
 # Immutable Quote System - System Context
@@ -21,9 +21,10 @@ Magento at exactly two seams (materializer, guard) and is otherwise self-contain
 - **Sales Representative / ERP Integration** (Human / System): Creates and manages
   proposals via the sales-plane REST API (admin token or OAuth integration token).
   API-only — no admin UI in v1.
-- **Registered Customer** (Human): Lists, views, and activates own proposals via the
-  customer-plane REST API (`/mine`, customer token) or the Hyvä storefront; completes
-  standard checkout on the locked cart. Guests are out of scope.
+- **Registered Customer** (Human): Lists, views, enables, disables, and re-enables own
+  proposals via the customer-plane REST API (`/mine`, customer token) or the Hyvä
+  storefront; completes standard checkout on the locked cart, or leaves it ("Resume
+  normal shopping") and returns later. Guests are out of scope.
 - **Cron Scheduler** (System): Triggers the expiration transition (`open → expired`).
 - **Magento Checkout Engine** (Internal system): Consumes the materialized quote;
   produces the order. Never re-implemented — pricing, tax, and totals stay native.
@@ -46,8 +47,8 @@ Magento at exactly two seams (materializer, guard) and is otherwise self-contain
 ### Inbound
 - Sales plane: proposal CRUD + lifecycle commands (JSON over REST, service-layer
   validation, granular ACL, rate-limited).
-- Customer plane: list/view/enable own proposals (JSON over REST or Hyvä controller
-  POST with form_key; ownership validated in service layer, rate-limited).
+- Customer plane: list/view/enable/disable own proposals (JSON over REST or Hyvä
+  controller POST with form_key; ownership validated in service layer, rate-limited).
 - Cron tick: expiration sweep (indexed `expires_at + status` batch update).
 
 ### Outbound
@@ -56,7 +57,11 @@ Magento at exactly two seams (materializer, guard) and is otherwise self-contain
 - Domain events (`salesproposal_*`, typed payloads) for any observer.
 - Structured JSON audit lines to `var/log/sales_proposal_audit.log` (who/what/when/
   IP/result); operational log kept separate.
-- Order linkage: `order_id` recorded on the proposal at `activated → ordered`.
+- Order linkage: `order_id` recorded on the proposal at `enabled → ordered`.
+- Cart focus switches (enable / disable / re-enable) are stored, audited state
+  transitions on the aggregate (`enabled ⇄ accepted`, revision 2): at most one
+  `enabled` proposal per customer; disable restores the customer's most recent
+  ordinary kept cart (or a fresh empty one).
 
 ## Context Diagram
 

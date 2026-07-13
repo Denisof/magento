@@ -5,10 +5,18 @@ unit_type: module
 phase: inception
 status: complete
 created: '2026-07-11T20:35:00Z'
-updated: '2026-07-11T20:35:00Z'
+updated: '2026-07-13T15:03:02Z'
 ---
 
 # Unit Brief: Proposal Domain
+
+> **Revision 2 (CP2 approved 2026-07-13).** The `activated` status splits into
+> `enabled` (this proposal's materialized cart is the customer's active cart; at most
+> one per customer) ⇄ `accepted` (terms signed, binding, cart kept but inactive).
+> Stories 011 (state-machine/matrix/events/vocabulary rename incl. `enabled_at`) and
+> 012 (schema rename + status data patch) — bolt 018. Matrix: `draft → open →
+> enabled`, `enabled ⇄ accepted`, `enabled → ordered`; revoked (draft/open), expired
+> (open) unchanged.
 
 ## Purpose
 

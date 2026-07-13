@@ -5,10 +5,18 @@ unit_type: orders
 phase: inception
 status: ready
 created: 2026-07-11T20:35:00Z
-updated: 2026-07-11T20:35:00Z
+updated: 2026-07-13T15:03:02Z
 ---
 
 # Unit Brief: Checkout Materialization
+
+> **Revision 2 (CP2 approved 2026-07-13).** Stories 006–007 (bolt 019): re-enable
+> becomes the real `accepted → enabled` transition (event + audit) with auto-demotion
+> of the customer's other `enabled` proposal in the same transaction (supersedes story
+> 004's "no transition, no event" semantics — its cart mechanics stand); new
+> `ProposalManagementInterface::disable` parks the proposal (`enabled → accepted`),
+> keeps its locked cart, and restores the most recent ordinary kept cart or a fresh
+> empty one (FR-17). Terms acceptance recorded once, at `open → enabled` only.
 
 ## Purpose
 
