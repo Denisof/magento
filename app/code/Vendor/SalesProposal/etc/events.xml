@@ -28,4 +28,14 @@
     <event name="salesproposal_modification_blocked">
         <observer name="salesProposalAuditTrail" instance="Vendor\SalesProposal\Observer\AuditTrailObserver"/>
     </event>
+    <!--
+        The lifecycle's exit (bolt 008): an order placed from a materialized quote closes its proposal
+        (activated -> ordered, through the state machine, which dispatches salesproposal_ordered — the
+        subscription above then audits it). Core fires this after the order has committed, on both the
+        storefront and REST checkout paths; the observer no-ops in one cached indexed query for the
+        overwhelming majority of orders that never had a proposal.
+    -->
+    <event name="checkout_submit_all_after">
+        <observer name="salesProposalOrderPlaced" instance="Vendor\SalesProposal\Observer\OrderPlacedObserver"/>
+    </event>
 </config>
