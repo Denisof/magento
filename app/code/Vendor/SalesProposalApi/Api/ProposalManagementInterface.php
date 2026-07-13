@@ -92,20 +92,39 @@ interface ProposalManagementInterface
     public function revoke(int $proposalId): ProposalInterface;
 
     /**
-     * Accept an open proposal on the customer's behalf and activate it.
+     * Enable a proposal for the customer: make its materialized cart their active cart.
      *
-     * Enabling a proposal constitutes acceptance of the terms and conditions: $acceptTerms must be
-     * true, otherwise a ProposalValidationException with the error code "terms_not_accepted" is
-     * thrown and nothing is changed. On acceptance the terms acceptance moment is stamped on the
-     * aggregate and materialization is delegated to MaterializerInterface, which builds the native
-     * quote; the proposal then moves to the enabled status.
+     * First enablement (an open proposal) constitutes acceptance of the terms and conditions:
+     * $acceptTerms must be true, otherwise a ProposalValidationException with the error code
+     * "terms_not_accepted" is thrown and nothing is changed; on acceptance the moment is stamped
+     * once, permanently. Re-enabling an accepted proposal is a cart switch, not a fresh acceptance:
+     * $acceptTerms is ignored and the recorded acceptance moment is never overwritten. Either path
+     * demotes the customer's other enabled proposal to accepted first — a customer has at most one
+     * enabled proposal. Enabling an already-enabled proposal is an idempotent no-op.
      *
      * @param int $proposalId
-     * @param bool $acceptTerms Explicit terms and conditions acceptance; must be true.
+     * @param bool $acceptTerms Explicit terms acceptance; required (true) only for first enablement.
      * @return \Vendor\SalesProposalApi\Api\Data\ProposalInterface
      * @throws \Magento\Framework\Exception\NoSuchEntityException When no proposal has that identifier.
      * @throws \Vendor\SalesProposalApi\Api\Exception\ProposalValidationException When terms are not accepted.
-     * @throws \Vendor\SalesProposalApi\Api\Exception\InvalidTransitionException When the proposal is not open.
+     * @throws \Vendor\SalesProposalApi\Api\Exception\InvalidTransitionException When the proposal cannot be enabled.
      */
     public function enable(int $proposalId, bool $acceptTerms): ProposalInterface;
+
+    /**
+     * Disable an enabled proposal: park its cart and resume normal shopping (FR-17).
+     *
+     * The proposal moves enabled -> accepted (it stays a binding, re-enable-able offer); its
+     * materialized cart is deactivated and kept, still locked; the customer's most recent ordinary
+     * kept cart is restored as the active cart, or a fresh empty one is created when none survives.
+     * Disabling never implicitly re-enables another proposal.
+     *
+     * @param int $proposalId
+     * @return \Vendor\SalesProposalApi\Api\Data\ProposalInterface The updated proposal.
+     * @throws \Magento\Framework\Exception\NoSuchEntityException When no proposal of the caller has that identifier.
+     * @throws \Magento\Framework\Exception\AuthorizationException When the caller is not on the customer plane.
+     * @throws \Vendor\SalesProposalApi\Api\Exception\ProposalStateConflictException When the proposal is not
+     *         enabled (error code "proposal_not_enabled" — the world moved; re-read and retry).
+     */
+    public function disable(int $proposalId): ProposalInterface;
 }

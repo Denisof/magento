@@ -62,6 +62,17 @@ final class ErrorCode
     public const PROPOSAL_NOT_DRAFT = 'proposal_not_draft';
     public const INVALID_TRANSITION = 'invalid_transition';
     public const PROPOSAL_LOCKED = 'proposal_locked';
+    /**
+     * Disable requires an enabled proposal (FR-17). A 409, not a 400: the request was well-formed,
+     * the proposal had simply moved on (already disabled, already ordered) — re-read and retry.
+     */
+    public const PROPOSAL_NOT_ENABLED = 'proposal_not_enabled';
+    /**
+     * The disable transaction failed on infrastructure, was fully rolled back, and the customer's
+     * cart is exactly what it was — the DISABLE_FAILED wrap of ProposalDisabler mirrors
+     * MATERIALIZATION_FAILED so no framework exception leaks through the contract.
+     */
+    public const DISABLE_FAILED = 'disable_failed';
     /**#@-*/
 
     /**

@@ -20,6 +20,7 @@ use Magento\Store\Model\StoreManagerInterface;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Vendor\SalesProposal\Model\Actor\ActorResolver;
+use Vendor\SalesProposal\Model\CartFocus\ProposalDisabler;
 use Vendor\SalesProposal\Model\ErrorCode;
 use Vendor\SalesProposal\Model\Event\ProposalCreatedPayload;
 use Vendor\SalesProposal\Model\Event\ProposalModificationBlockedPayload;
@@ -109,6 +110,11 @@ class ProposalManagementTest extends TestCase
      */
     private MaterializerInterface $materializer;
 
+    /**
+     * @var ProposalDisabler&MockObject
+     */
+    private ProposalDisabler $proposalDisabler;
+
     private ProposalManagement $management;
 
     protected function setUp(): void
@@ -149,6 +155,7 @@ class ProposalManagementTest extends TestCase
         $dateTime->method('gmtDate')->willReturn(self::NOW);
 
         $this->materializer = $this->createMock(MaterializerInterface::class);
+        $this->proposalDisabler = $this->createMock(ProposalDisabler::class);
 
         $this->management = new ProposalManagement(
             $this->proposalRepository,
@@ -162,7 +169,8 @@ class ProposalManagementTest extends TestCase
             $this->eventManager,
             $dateTime,
             new OwnershipValidator(),
-            $this->materializer
+            $this->materializer,
+            $this->proposalDisabler
         );
     }
 
@@ -852,6 +860,122 @@ class ProposalManagementTest extends TestCase
         } catch (ProposalValidationException $e) {
             self::assertSame($refusal, $e, 'The refusal must propagate unwrapped, cause and code intact.');
         }
+    }
+
+    /**
+     * The revision-2 terms gate is status-conditional: re-enabling an accepted proposal is a cart
+     * switch, not a fresh acceptance. The flag is ignored — false does NOT refuse — and the recorded
+     * acceptance moment is never overwritten.
+     */
+    public function testReEnableIgnoresTheTermsFlagAndNeverRestamps(): void
+    {
+        $this->authenticateCustomer(self::CUSTOMER_ID);
+        $proposal = $this->makeProposal([
+            'entity_id' => self::PROPOSAL_ID,
+            'customer_id' => self::CUSTOMER_ID,
+            'status' => ProposalInterface::STATUS_ACCEPTED,
+            'terms_accepted_at' => '2026-07-01 09:00:00',
+        ]);
+        $this->proposalRepository->method('get')->willReturn($proposal);
+        $this->materializer->expects(self::once())->method('materialize')->with(self::PROPOSAL_ID);
+
+        $this->management->enable(self::PROPOSAL_ID, false);
+
+        self::assertSame(
+            '2026-07-01 09:00:00',
+            $proposal->getTermsAcceptedAt(),
+            'The original acceptance moment must survive a re-enable untouched.'
+        );
+        self::assertSame([], $this->saved, 'A re-enable stamps nothing at this layer.');
+    }
+
+    /**
+     * Disable, the thin edge (FR-17): ownership passes, the status gate passes, and the atomic
+     * park-and-restore is delegated whole to ProposalDisabler, whose answer is returned as-is.
+     */
+    public function testDisableDelegatesToTheDisabler(): void
+    {
+        $this->authenticateCustomer(self::CUSTOMER_ID);
+        $proposal = $this->makeProposal([
+            'entity_id' => self::PROPOSAL_ID,
+            'customer_id' => self::CUSTOMER_ID,
+            'status' => ProposalInterface::STATUS_ENABLED,
+        ]);
+        $this->proposalRepository->method('get')->with(self::PROPOSAL_ID)->willReturn($proposal);
+        $this->proposalDisabler->expects(self::once())
+            ->method('disable')
+            ->with($proposal)
+            ->willReturn($proposal);
+
+        self::assertSame($proposal, $this->management->disable(self::PROPOSAL_ID));
+    }
+
+    /**
+     * Disable on anything not enabled is a CONFLICT (409, ADR-011) with the stable
+     * proposal_not_enabled code — the world moved — and the refusal is audited like every other
+     * blocked action (FR-15): one salesproposal_modification_blocked dispatch, disabler never reached.
+     *
+     * @dataProvider notEnabledStatusProvider
+     */
+    public function testDisableRefusesAnythingNotEnabledAndAuditsTheRefusal(string $status): void
+    {
+        $this->authenticateCustomer(self::CUSTOMER_ID);
+        $proposal = $this->makeProposal([
+            'entity_id' => self::PROPOSAL_ID,
+            'customer_id' => self::CUSTOMER_ID,
+            'status' => $status,
+        ]);
+        $this->proposalRepository->method('get')->willReturn($proposal);
+        $this->proposalDisabler->expects(self::never())->method('disable');
+
+        $dispatched = [];
+        $this->eventManager->method('dispatch')->willReturnCallback(
+            function (string $event, array $data) use (&$dispatched): void {
+                $dispatched[] = [$event, $data['payload'] ?? null];
+            }
+        );
+
+        try {
+            $this->management->disable(self::PROPOSAL_ID);
+            self::fail('Disable must refuse a proposal that is not enabled.');
+        } catch (ProposalStateConflictException $e) {
+            self::assertSame(ErrorCode::PROPOSAL_NOT_ENABLED, $e->getErrorCode());
+        }
+
+        self::assertCount(1, $dispatched, 'The refusal is one audited blocked-action event.');
+        self::assertSame(ProposalModificationBlockedPayload::EVENT_NAME, $dispatched[0][0]);
+        self::assertSame('disable', $dispatched[0][1]->getOperation());
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function notEnabledStatusProvider(): array
+    {
+        return [
+            'accepted (double disable)' => [ProposalInterface::STATUS_ACCEPTED],
+            'open (never enabled)' => [ProposalInterface::STATUS_OPEN],
+            'ordered (lifecycle finished)' => [ProposalInterface::STATUS_ORDERED],
+        ];
+    }
+
+    /**
+     * Disable is the customer's act, on their own proposal: a foreign proposal is denied with the
+     * oracle-closing 404, and non-customer actors are refused outright.
+     */
+    public function testDisableEnforcesOwnershipAndTheCustomerPlane(): void
+    {
+        $this->authenticateCustomer(self::CUSTOMER_ID);
+        $foreign = $this->makeProposal([
+            'entity_id' => self::PROPOSAL_ID,
+            'customer_id' => 999,
+            'status' => ProposalInterface::STATUS_ENABLED,
+        ]);
+        $this->proposalRepository->method('get')->willReturn($foreign);
+        $this->proposalDisabler->expects(self::never())->method('disable');
+
+        $this->expectException(NoSuchEntityException::class);
+        $this->management->disable(self::PROPOSAL_ID);
     }
 
     /**

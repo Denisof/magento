@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace Vendor\SalesProposal\Model\Materializer;
 
 use Magento\Framework\Exception\NoSuchEntityException;
+use Magento\Quote\Api\CartManagementInterface;
 use Magento\Quote\Api\CartRepositoryInterface;
 use Magento\Quote\Api\Data\CartInterface;
+use Magento\Quote\Model\ResourceModel\Quote\CollectionFactory as QuoteCollectionFactory;
+use Vendor\SalesProposalApi\Api\ProposalRepositoryInterface;
 
 /**
  * The one home of "which cart is the customer's active cart" (story 004).
@@ -28,10 +31,23 @@ use Magento\Quote\Api\Data\CartInterface;
 class CartSwitcher
 {
     /**
+     * How many kept carts the resume path will consider. A customer's inactive quotes are few and the
+     * newest ordinary one is almost always first; the bound keeps a pathological history from turning
+     * a disable into a table scan.
+     */
+    private const RESUME_CANDIDATE_LIMIT = 10;
+
+    /**
      * @param CartRepositoryInterface $cartRepository
+     * @param CartManagementInterface $cartManagement
+     * @param QuoteCollectionFactory $quoteCollectionFactory
+     * @param ProposalRepositoryInterface $proposalRepository
      */
     public function __construct(
-        private CartRepositoryInterface $cartRepository
+        private CartRepositoryInterface $cartRepository,
+        private CartManagementInterface $cartManagement,
+        private QuoteCollectionFactory $quoteCollectionFactory,
+        private ProposalRepositoryInterface $proposalRepository
     ) {
     }
 
@@ -72,5 +88,62 @@ class CartSwitcher
 
         $activeCart->setIsActive(false);
         $this->cartRepository->save($activeCart);
+    }
+
+    /**
+     * Give the customer back an ordinary shopping cart: the inverse of switchTo (FR-17).
+     *
+     * "Ordinary" is decided by the linkage lookup, never a status heuristic: a kept cart is a resume
+     * candidate iff getByQuoteId() answers null — it is NO proposal's materialized cart. The newest
+     * such cart wins; the identity map caches the (mostly negative) linkage answers, so the bounded
+     * candidate walk costs one collection query plus cached lookups (ADR-005).
+     *
+     * Each surviving candidate is reloaded through the repository before activation — the collection
+     * row may be stale and CleanExpiredQuotes deletes old quotes on a schedule (ADR-013's "never
+     * assume the cart is there"), so a vanished candidate simply falls through to the next. When
+     * nothing survives, a fresh empty cart is created: resuming normal shopping must always succeed.
+     * Activation goes through the repository save, which re-collects totals — never raw SQL.
+     */
+    public function resumeOrdinaryCart(int $customerId): CartInterface
+    {
+        foreach ($this->ordinaryCandidateIds($customerId) as $quoteId) {
+            try {
+                $quote = $this->cartRepository->get($quoteId);
+            } catch (NoSuchEntityException) {
+                continue;
+            }
+
+            $quote->setIsActive(true);
+            $this->cartRepository->save($quote);
+
+            return $quote;
+        }
+
+        return $this->cartRepository->get(
+            (int)$this->cartManagement->createEmptyCartForCustomer($customerId)
+        );
+    }
+
+    /**
+     * The customer's kept, non-materialized quote ids, newest first, bounded.
+     *
+     * @return int[]
+     */
+    private function ordinaryCandidateIds(int $customerId): array
+    {
+        $collection = $this->quoteCollectionFactory->create();
+        $collection->addFieldToFilter('customer_id', $customerId)
+            ->addFieldToFilter('is_active', 0)
+            ->setOrder('updated_at', 'DESC')
+            ->setPageSize(self::RESUME_CANDIDATE_LIMIT);
+
+        $ordinary = [];
+        foreach ($collection->getAllIds() as $quoteId) {
+            if ($this->proposalRepository->getByQuoteId((int)$quoteId) === null) {
+                $ordinary[] = (int)$quoteId;
+            }
+        }
+
+        return $ordinary;
     }
 }

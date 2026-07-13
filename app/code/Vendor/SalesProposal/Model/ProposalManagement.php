@@ -10,6 +10,7 @@ use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\Framework\Stdlib\DateTime\DateTime;
 use Magento\Store\Model\StoreManagerInterface;
 use Vendor\SalesProposal\Model\Actor\ActorResolver;
+use Vendor\SalesProposal\Model\CartFocus\ProposalDisabler;
 use Vendor\SalesProposal\Model\Event\ProposalCreatedPayload;
 use Vendor\SalesProposal\Model\Event\ProposalModificationBlockedPayload;
 use Vendor\SalesProposal\Model\Proposal\StateMachine;
@@ -64,6 +65,7 @@ class ProposalManagement implements ProposalManagementInterface
      * @param DateTime $dateTime
      * @param OwnershipValidator $ownershipValidator
      * @param MaterializerInterface $materializer
+     * @param ProposalDisabler $proposalDisabler
      */
     public function __construct(
         private ProposalRepositoryInterface $proposalRepository,
@@ -77,7 +79,8 @@ class ProposalManagement implements ProposalManagementInterface
         private ManagerInterface $eventManager,
         private DateTime $dateTime,
         private OwnershipValidator $ownershipValidator,
-        private MaterializerInterface $materializer
+        private MaterializerInterface $materializer,
+        private ProposalDisabler $proposalDisabler
     ) {
     }
 
@@ -231,21 +234,23 @@ class ProposalManagement implements ProposalManagementInterface
     }
 
     /**
-     * Accept an open proposal on the customer's behalf and activate it.
+     * Enable a proposal on the customer's behalf: first acceptance or a cart switch back.
      *
-     * The thin, correct edge over the materializer: the two cross-cutting decisions are one-line
+     * The thin, correct edge over the materializer: the cross-cutting decisions are one-line
      * delegations to their single homes, and everything hard about enabling — eligibility, stock,
-     * currency, verification, rollback, and bolt-008's idempotent re-enable — belongs to
-     * MaterializerInterface and is deliberately not duplicated or pre-empted here.
+     * currency, verification, rollback, demotion of the other enabled proposal, and the re-enable
+     * transition — belongs to MaterializerInterface and is deliberately not duplicated here.
      *
      * The order is load-bearing. Ownership refuses FIRST, with the byte-identical 404 a nonexistent
      * proposal produces (OwnershipValidator's oracle-closing rule), so a foreign caller learns nothing
-     * — not even that their terms flag was missing. The terms gate follows: enabling constitutes
-     * acceptance (FR-6), so a false or absent flag is a clean 400 with nothing written. Only then is
-     * terms_accepted_at stamped and saved — BEFORE materialization, outside its transaction (bolt-007
+     * — not even that their terms flag was missing. The terms gate is STATUS-CONDITIONAL (revision 2):
+     * only a first enablement (an open proposal) constitutes acceptance, so only there is the flag
+     * demanded and the moment stamped — BEFORE materialization, outside its transaction (bolt-007
      * design gate: a rolled-back materialization leaves the stamp on a still-open proposal, which is
-     * harmless because a re-enable re-stamps it). The materializer's own refusals propagate unwrapped,
-     * carrying their error codes to the edge (ADR-011).
+     * harmless because the next first-enable re-stamps it). On a re-enable the flag is ignored
+     * entirely — switching your cart back is not a fresh acceptance, and terms_accepted_at is never
+     * overwritten. The materializer's own refusals propagate unwrapped, carrying their error codes to
+     * the edge (ADR-011).
      *
      * @inheritDoc
      */
@@ -253,10 +258,32 @@ class ProposalManagement implements ProposalManagementInterface
     {
         $proposal = $this->proposalRepository->get($proposalId);
         $this->ownershipValidator->assertOwnedBy($proposal, $this->assertCustomerPlane('enable a sales proposal'));
-        $this->recordTermsAcceptance($proposal, $acceptTerms);
+        if ($proposal->getStatus() === ProposalInterface::STATUS_OPEN) {
+            $this->recordTermsAcceptance($proposal, $acceptTerms);
+        }
         $this->materializer->materialize($proposalId);
 
         return $this->proposalRepository->get($proposalId);
+    }
+
+    /**
+     * Disable an enabled proposal: park its locked cart and resume normal shopping (FR-17).
+     *
+     * The same thin edge as enable, mirrored. Ownership refuses first with the oracle-closing 404;
+     * the status gate follows, refusing anything not enabled as a CONFLICT (409, ADR-011 — the
+     * request was fine, the world had moved) with the refusal written down exactly like every other
+     * blocked action (FR-15); the atomic park-and-restore belongs to ProposalDisabler and is
+     * delegated whole.
+     *
+     * @inheritDoc
+     */
+    public function disable(int $proposalId): ProposalInterface
+    {
+        $proposal = $this->proposalRepository->get($proposalId);
+        $this->ownershipValidator->assertOwnedBy($proposal, $this->assertCustomerPlane('disable a sales proposal'));
+        $this->assertEnabled($proposal, 'disable');
+
+        return $this->proposalDisabler->disable($proposal);
     }
 
     /**
@@ -395,6 +422,48 @@ class ProposalManagement implements ProposalManagementInterface
                 $proposal->getStatus()
             ),
             ErrorCode::PROPOSAL_NOT_DRAFT
+        );
+    }
+
+    /**
+     * Refuse to disable a proposal that is not enabled, and write the refusal down.
+     *
+     * The exact mirror of assertDraft: a conflict, not bad input (409, ADR-011) — the payload was
+     * fine, the proposal had simply moved on (already parked, already ordered, never enabled). The
+     * refusal is an audited event (FR-15): "who tried to park a proposal that was not in their cart?"
+     * is a question the trail must answer. The payload carries the kept quote id when there is one.
+     *
+     * @throws ProposalStateConflictException
+     */
+    private function assertEnabled(ProposalInterface $proposal, string $operation): void
+    {
+        if ($proposal->getStatus() === ProposalInterface::STATUS_ENABLED) {
+            return;
+        }
+
+        $actor = $this->actorResolver->resolve();
+        $this->eventManager->dispatch(
+            ProposalModificationBlockedPayload::EVENT_NAME,
+            [
+                'payload' => new ProposalModificationBlockedPayload(
+                    (int)$proposal->getEntityId(),
+                    $actor->getActorType(),
+                    $actor->getActorId(),
+                    $this->nowIso8601(),
+                    $proposal->getMaterializedQuoteId(),
+                    $operation
+                ),
+            ]
+        );
+
+        throw new ProposalStateConflictException(
+            __(
+                'You cannot %1 sales proposal "%2" because it is %3, not enabled.',
+                $operation,
+                (int)$proposal->getEntityId(),
+                $proposal->getStatus()
+            ),
+            ErrorCode::PROPOSAL_NOT_ENABLED
         );
     }
 
