@@ -320,7 +320,9 @@ FR-8, FR-11, FR-13 and the currency/tax decisions below.
   when the proposal is `open` — otherwise 400 `terms_not_accepted`, materializer never
   invoked; on re-enable of an `accepted` proposal the field is ignored, FR-6) ·
   `POST /V1/sales-proposals/mine/:id/disable` (revision 2 — FR-17: `enabled → accepted`,
-  restores normal shopping; 400 `proposal_not_enabled` when the proposal is not `enabled`).
+  restores normal shopping; **409** `proposal_not_enabled` when the proposal is not `enabled`
+  — corrected 2026-07-13 at bolt 019: a well-formed request against a moved-on proposal is a
+  conflict per ADR-011, exactly like `proposal_not_draft`; the original "400" was wrong).
   `webapi.xml` and `acl.xml` live in the **Api module** (MSI precedent). Input
   validation at the service layer; errors carry HTTP-correct status + `error_code`.
 - **Acceptance Criteria**: API tests per endpoint: happy path, 401 (no token),
@@ -417,9 +419,10 @@ FR-8, FR-11, FR-13 and the currency/tax decisions below.
   purchase, or `CleanExpiredQuotes` removed it), a fresh empty active cart is created.
   Disabling **never implicitly re-enables another proposal** — resuming a different
   proposal is always an explicit re-enable (FR-6). Ownership validated in the service
-  layer; disabling a proposal that is not `enabled` fails 400 `proposal_not_enabled`
-  (no state change, audited as a blocked action). Exposed on the customer plane REST
-  route (FR-12) and the storefront (FR-16).
+  layer; disabling a proposal that is not `enabled` fails **409** `proposal_not_enabled`
+  (corrected 2026-07-13, bolt 019 — a state conflict per ADR-011, not bad input; no state
+  change, audited as a blocked action). Exposed on the customer plane REST route (FR-12)
+  and the storefront (FR-16).
 - **Acceptance Criteria**: Integration test: enable a proposal on top of a non-empty
   cart, disable, and the original cart is active again with its items and totals
   intact while the proposal reads `accepted` and its kept cart remains locked;

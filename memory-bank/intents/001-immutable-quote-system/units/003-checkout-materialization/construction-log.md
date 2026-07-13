@@ -48,3 +48,15 @@ started: 2026-07-12T23:00:00Z
   fees == proposal.grand_total, extension attributes name the offer, and the lock
   releases NATURALLY (assertMutable stops refusing) because it was always derived, never
   stored.
+- **2026-07-13T18:20:00Z**: 019-checkout-materialization started - Stage 1: domain-model
+  (revision 2: re-enable as accepted → enabled transition + auto-demotion; disable/resume
+  shopping, FR-17). Prior-ADR constraints: ADR-007 (+in-transaction amendment), ADR-008,
+  ADR-009, ADR-013, ADR-015 as amended (bolt 018).
+- **2026-07-13T19:10:00Z**: 019-checkout-materialization stage-complete - implement → test
+  (ProposalDisabler + resumeOrdinaryCart + materializer three-path rework + demotion behind
+  a FOR UPDATE locking read + status-conditional terms gate + disable contract/error codes)
+- **2026-07-13T19:20:00Z**: 019-checkout-materialization stage-complete - test → done.
+  Gates: 501/501 unit, 157/157 integration (4 new round-trip/demotion/refusal tests),
+  7/7 touched API tests, PHPCS clean. Corrections: FR-17 maps to 409 (ADR-011), not 400.
+  Environment finding: the sandbox leaks quote rows across runs (pre-existing — ReEnableTest
+  leaks too); contained by per-test purge in the new tests.

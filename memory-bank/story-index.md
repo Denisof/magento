@@ -3,8 +3,8 @@
 ## Overview
 - **Total stories**: 46
 - **Generated**: 0
-- **Completed**: 40
-- **Planned**: 6 (revision 2 — lifecycle split enabled/accepted + disable flow, CP2 approved 2026-07-13)
+- **Completed**: 43
+- **Planned**: 2 + 1 deferred (revision 2 — bolts 018/019 complete; 020, 021 remain)
 - **Last updated**: 2026-07-13T15:03:02Z (revision 2 stories appended)
 
 ---
@@ -25,7 +25,7 @@
 - [x] **008-audit-trail-observer** (module): JSON audit log observer - Must - ✅ COMPLETE → bolt 003-proposal-domain
 - [x] **009-expiration-cron** (cron): Cron + read-time expiry derivation - Must - ✅ COMPLETE → bolt 003-proposal-domain
 - [x] **010-linkage-integrity** (module): order_id index, getByOrderId, conditional delete + quote cascade, order extension attributes - Must - ✅ COMPLETE → bolt 015-proposal-domain *(replan: defects found in bolt 006's design — ADR-013)*
-- [ ] **011-lifecycle-split-state-machine** (module): Split activated → enabled ⇄ accepted; renamed events + disabled payload - Must - ⏳ PLANNED → bolt 018-proposal-domain *(revision 2)*
+- [x] **011-lifecycle-split-state-machine** (module): Split activated → enabled ⇄ accepted; renamed events + disabled payload - Must - ✅ COMPLETE → bolt 018-proposal-domain *(revision 2)*
 - [ ] **012-status-rename-migration** (model): status data patch for existing rows - Must - ⏸ DEFERRED *(user, 2026-07-13: no data migration now; schema rename absorbed into story 011 / bolt 018)*
 
 #### Unit 002-proposal-management-api (api) — 7 stories
@@ -45,8 +45,8 @@
 - [x] **003-total-verification-rollback** (orders): base_grand_total check + rollback - Must - ✅ COMPLETE → bolt 007-checkout-materialization
 - [x] **004-idempotent-re-enable** (orders): Re-enable switches existing cart - Must - ✅ COMPLETE → bolt 008-checkout-materialization
 - [x] **005-order-placed-observer** (orders): activated → ordered + order_id - Must - ✅ COMPLETE → bolt 008-checkout-materialization
-- [ ] **006-re-enable-as-transition** (orders): accepted → enabled transition + auto-demotion + terms gate - Must - ⏳ PLANNED → bolt 019-checkout-materialization *(revision 2; supersedes 004's transition semantics)*
-- [ ] **007-disable-resume-shopping** (orders): enabled → accepted, restore ordinary kept cart (FR-17) - Must - ⏳ PLANNED → bolt 019-checkout-materialization *(revision 2)*
+- [x] **006-re-enable-as-transition** (orders): accepted → enabled transition + auto-demotion + terms gate - Must - ✅ COMPLETE → bolt 019-checkout-materialization *(revision 2; supersedes 004's transition semantics)*
+- [x] **007-disable-resume-shopping** (orders): enabled → accepted, restore ordinary kept cart (FR-17) - Must - ✅ COMPLETE → bolt 019-checkout-materialization *(revision 2)*
 
 #### Unit 004-cart-lock-guard (module) — 6 stories
 
@@ -84,18 +84,13 @@
 
 ## Stories by Status
 
-- **Planned**: 5 (revision 2 → bolts 018, 019, 020, 021)
+- **Planned**: 2 (revision 2 → bolts 020, 021)
 - **Deferred**: 1 (012-status-rename-migration — no data migration wanted now)
 - **Generated**: 0
 - **In Progress**: 0
-- **Completed**: 40
+- **Completed**: 43
 
 ## Stories by Priority
 
 - **Must**: 42
 - **Should**: 4 (frontend-hyva originals, FR-16 — 80/20 split)
-
-## Stories by Priority
-
-- **Must**: 36
-- **Should**: 4 (all frontend-hyva, FR-16 — 80/20 split)

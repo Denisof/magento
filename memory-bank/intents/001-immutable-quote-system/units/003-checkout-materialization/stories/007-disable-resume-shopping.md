@@ -3,12 +3,13 @@ id: 007-disable-resume-shopping
 unit: 003-checkout-materialization
 intent: 001-immutable-quote-system
 story_type: orders
-status: planned
+status: complete
 priority: must
-created: 2026-07-13T15:03:02Z
+created: '2026-07-13T15:03:02Z'
 assigned_bolt: 019-checkout-materialization
-implemented: false
-depends_on: [006-re-enable-as-transition]
+implemented: true
+depends_on:
+  - 006-re-enable-as-transition
 ---
 
 # Story: 007-disable-resume-shopping

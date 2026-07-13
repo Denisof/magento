@@ -3,15 +3,30 @@ id: 019-checkout-materialization
 unit: 003-checkout-materialization
 intent: 001-immutable-quote-system
 type: ddd-construction-bolt
-status: planned
+status: complete
 stories:
   - 006-re-enable-as-transition
   - 007-disable-resume-shopping
 created: '2026-07-13T15:03:02Z'
-started: null
-completed: null
+started: '2026-07-13T18:20:00Z'
+completed: '2026-07-13T20:52:57Z'
 current_stage: null
-stages_completed: []
+stages_completed:
+  - name: domain-model
+    completed: '2026-07-13T18:25:00Z'
+    artifact: ddd-01-domain-model.md
+  - name: technical-design
+    completed: '2026-07-13T18:35:00Z'
+    artifact: ddd-02-technical-design.md
+  - name: adr-analysis
+    completed: '2026-07-13T18:35:00Z'
+    artifact: none — no ADR-worthy decisions (executes ADR-007/008/009/010/013/015 as recorded); user-approved skip
+  - name: implement
+    completed: '2026-07-13T19:10:00Z'
+    artifact: source code (ProposalDisabler, CartSwitcher.resumeOrdinaryCart, materializer 3-path rework, disable contract)
+  - name: test
+    completed: '2026-07-13T19:20:00Z'
+    artifact: ddd-03-test-report.md
 requires_bolts:
   - 018-proposal-domain
   - 008-checkout-materialization
