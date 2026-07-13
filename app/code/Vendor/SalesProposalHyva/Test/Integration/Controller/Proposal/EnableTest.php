@@ -77,7 +77,7 @@ class EnableTest extends AbstractProposalControllerTestCase
 
     /**
      * The happy path against the real service (bolt 009): the owner accepts the terms, the controller
-     * delegates to the materializer-backed enable(), the proposal is really activated and linked to a
+     * delegates to the materializer-backed enable(), the proposal is really enabled and linked to a
      * real quote, and the response redirects to the cart with a success message.
      *
      * @magentoDataFixture Magento/Customer/_files/customer.php
@@ -97,7 +97,7 @@ class EnableTest extends AbstractProposalControllerTestCase
         $this->assertSessionMessages(self::logicalNot(self::isEmpty()), MessageInterface::TYPE_SUCCESS);
 
         $proposal = $this->reload($proposalId);
-        self::assertSame(ProposalInterface::STATUS_ACTIVATED, $proposal->getStatus());
+        self::assertSame(ProposalInterface::STATUS_ENABLED, $proposal->getStatus());
         self::assertNotNull($proposal->getMaterializedQuoteId(), 'The proposal must link to a real quote.');
     }
 

@@ -20,7 +20,7 @@ use Vendor\SalesProposalHyva\Test\Integration\Controller\Proposal\AbstractPropos
 class CartLockBannerTest extends AbstractProposalControllerTestCase
 {
     /**
-     * A cart whose quote is linked to an activated proposal renders the banner with the link back
+     * A cart whose quote is linked to an enabled proposal renders the banner with the link back
      * to the proposal detail view.
      *
      * @magentoDataFixture Magento/Checkout/_files/quote_with_simple_product.php
@@ -31,7 +31,7 @@ class CartLockBannerTest extends AbstractProposalControllerTestCase
         $quoteId = $this->sessionQuoteId();
         $proposalId = $this->createProposalFor(
             self::OWNER_CUSTOMER_ID,
-            ProposalInterface::STATUS_ACTIVATED,
+            ProposalInterface::STATUS_ENABLED,
             $quoteId
         );
 
@@ -75,7 +75,7 @@ class CartLockBannerTest extends AbstractProposalControllerTestCase
         $quoteId = $this->sessionQuoteId();
         $proposalId = $this->createProposalFor(
             self::OWNER_CUSTOMER_ID,
-            ProposalInterface::STATUS_ACTIVATED,
+            ProposalInterface::STATUS_ENABLED,
             $quoteId
         );
 

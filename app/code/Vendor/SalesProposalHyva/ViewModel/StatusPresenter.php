@@ -30,8 +30,10 @@ class StatusPresenter implements ArgumentInterface
             'inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium bg-gray-100 text-gray-800',
         ProposalInterface::STATUS_OPEN =>
             'inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium bg-green-100 text-green-800',
-        ProposalInterface::STATUS_ACTIVATED =>
+        ProposalInterface::STATUS_ENABLED =>
             'inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium bg-blue-100 text-blue-800',
+        ProposalInterface::STATUS_ACCEPTED =>
+            'inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium bg-sky-100 text-sky-800',
         ProposalInterface::STATUS_ORDERED =>
             'inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium bg-indigo-100 text-indigo-800',
         ProposalInterface::STATUS_REVOKED =>
@@ -91,7 +93,8 @@ class StatusPresenter implements ArgumentInterface
         return match ($this->getEffectiveStatus($proposal)) {
             ProposalInterface::STATUS_DRAFT => __('Draft'),
             ProposalInterface::STATUS_OPEN => __('Open'),
-            ProposalInterface::STATUS_ACTIVATED => __('Activated'),
+            ProposalInterface::STATUS_ENABLED => __('In your cart'),
+            ProposalInterface::STATUS_ACCEPTED => __('Accepted'),
             ProposalInterface::STATUS_ORDERED => __('Ordered'),
             ProposalInterface::STATUS_REVOKED => __('Revoked'),
             ProposalInterface::STATUS_EXPIRED => __('Expired'),

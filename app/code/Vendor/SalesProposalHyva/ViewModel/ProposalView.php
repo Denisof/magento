@@ -167,12 +167,14 @@ class ProposalView implements ArgumentInterface
     }
 
     /**
-     * Whether the enable form should render: the effective status is open and the offer not expired.
+     * Whether the enable form should render at all.
      *
-     * Presentational gating only — the customer is not shown a button that cannot succeed. The
-     * decision itself is re-made server-side by ProposalManagementInterface::enable() on submit;
-     * hiding the form here is a courtesy, never the enforcement. Driven by the projected
-     * effective_status / is_expired, never by getStatus() (ADR-009).
+     * Two effective states qualify, both gated on the offer not being expired: an 'open' proposal
+     * (first-time accept), and a post-acceptance one whose materialized quote still exists (re-enable —
+     * switch the active cart back to it, unit 003 story 004). The materialized-quote gate keeps an
+     * orphaned post-acceptance proposal from showing a dead-end button. Presentational gating only: the
+     * decision is re-made server-side by ProposalManagementInterface::enable() on submit. Driven by
+     * the projected effective_status / is_expired, never by getStatus() (ADR-009).
      *
      * @return bool
      * @throws NoSuchEntityException
@@ -181,8 +183,73 @@ class ProposalView implements ArgumentInterface
     {
         $proposal = $this->getProposal();
 
-        return $this->statusPresenter->getEffectiveStatus($proposal) === ProposalInterface::STATUS_OPEN
-            && !$this->statusPresenter->isExpired($proposal);
+        if ($this->statusPresenter->isExpired($proposal)) {
+            return false;
+        }
+
+        return match ($this->statusPresenter->getEffectiveStatus($proposal)) {
+            ProposalInterface::STATUS_OPEN => true,
+            // Revision-2 interim (substitution rule): both post-acceptance states keep the old
+            // gating; bolt 021 ships the final semantics (enabled -> disable button, accepted ->
+            // switch button without the dead-link gate, since re-enable re-materializes).
+            ProposalInterface::STATUS_ENABLED,
+            ProposalInterface::STATUS_ACCEPTED => $proposal->getMaterializedQuoteId() !== null,
+            default => false,
+        };
+    }
+
+    /**
+     * Whether the enable form is offering a re-enable (proposal already enabled or accepted) rather than a
+     * first-time accept. Copy on the form varies on this; the submitted route is identical.
+     *
+     * @return bool
+     * @throws NoSuchEntityException
+     */
+    public function isReEnable(): bool
+    {
+        return in_array(
+            $this->statusPresenter->getEffectiveStatus($this->getProposal()),
+            [ProposalInterface::STATUS_ENABLED, ProposalInterface::STATUS_ACCEPTED],
+            true
+        );
+    }
+
+    /**
+     * Heading for the enable form, differing between first-time accept and re-enable.
+     *
+     * @return Phrase
+     * @throws NoSuchEntityException
+     */
+    public function getEnableHeading(): Phrase
+    {
+        return $this->isReEnable()
+            ? __('Switch your active cart back to this proposal')
+            : __('Accept and enable this proposal');
+    }
+
+    /**
+     * Explanatory line for the enable form, differing between first-time accept and re-enable.
+     *
+     * @return Phrase
+     * @throws NoSuchEntityException
+     */
+    public function getEnableDescription(): Phrase
+    {
+        return $this->isReEnable()
+            ? __('This proposal is already active for your account. Switching makes it your active '
+                . 'cart again with the negotiated prices above.')
+            : __('Enabling this proposal makes it your active cart with the negotiated prices above.');
+    }
+
+    /**
+     * Submit-button label for the enable form, differing between first-time accept and re-enable.
+     *
+     * @return Phrase
+     * @throws NoSuchEntityException
+     */
+    public function getEnableSubmitLabel(): Phrase
+    {
+        return $this->isReEnable() ? __('Switch to this proposal') : __('Enable Proposal');
     }
 
     /**

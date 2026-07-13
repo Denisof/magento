@@ -39,7 +39,8 @@ class StatusPresenterTest extends TestCase
         return [
             'draft' => ['draft', 'Draft', 'bg-gray-100 text-gray-800'],
             'open' => ['open', 'Open', 'bg-green-100 text-green-800'],
-            'activated' => ['activated', 'Activated', 'bg-blue-100 text-blue-800'],
+            'enabled' => ['enabled', 'In your cart', 'bg-blue-100 text-blue-800'],
+            'accepted' => ['accepted', 'Accepted', 'bg-sky-100 text-sky-800'],
             'ordered' => ['ordered', 'Ordered', 'bg-indigo-100 text-indigo-800'],
             'revoked' => ['revoked', 'Revoked', 'bg-yellow-100 text-yellow-800'],
             'expired' => ['expired', 'Expired', 'bg-red-100 text-red-800'],
