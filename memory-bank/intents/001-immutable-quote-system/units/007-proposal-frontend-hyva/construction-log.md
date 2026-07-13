@@ -96,3 +96,11 @@ Also found and fixed: `<referenceBlock template="...">` silently doesn't apply t
   tests, log that is skipped to get back later"). Debt in
   memory-bank/bolts/021-proposal-frontend-hyva/test-report.md — most important: LIVE BROWSER
   verification (bolt-017 lesson) and Disable controller integration tests.
+
+- **2026-07-13T21:55:00Z**: LIVE-TESTING DEFECT (user, paying down bolt-021 skipped verification):
+  after placing an order from a locked proposal cart, the salesproposal-lock customer-data
+  section was never invalidated — sections only refresh on their listed actions, and order
+  placement never passes through this module's controllers, so the stale lock badge survived
+  in localStorage. Fixed in sections.xml by mirroring core Magento_Checkout's order-place
+  actions (rest carts/guest-carts payment-information + legacy onepage saveOrder) for the
+  salesproposal-lock section. Remaining bolt-021 verification debt unchanged (test-report.md).

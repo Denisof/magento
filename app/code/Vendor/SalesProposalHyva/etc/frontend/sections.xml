@@ -15,4 +15,23 @@
         <section name="cart"/>
         <section name="salesproposal-lock"/>
     </action>
+    <!--
+        Placing the order ends the lock: the proposal moves to `ordered` and the quote goes
+        inactive, but nothing tells the BROWSER — sections invalidate only on the actions listed
+        for them, and order placement never passes through this module's controllers. Without
+        these entries the salesproposal-lock section (minicart badge, lock state) survives in
+        localStorage after checkout and keeps showing a lock for a cart that no longer exists
+        (found by live testing, 2026-07-13). The action names mirror the ones core's
+        Magento_Checkout sections.xml uses to invalidate `cart` on order placement, covering the
+        Hyvä/Luma REST checkout and the legacy onepage saveOrder path.
+    -->
+    <action name="rest/*/V1/carts/*/payment-information">
+        <section name="salesproposal-lock"/>
+    </action>
+    <action name="rest/*/V1/guest-carts/*/payment-information">
+        <section name="salesproposal-lock"/>
+    </action>
+    <action name="checkout/onepage/saveOrder">
+        <section name="salesproposal-lock"/>
+    </action>
 </config>
