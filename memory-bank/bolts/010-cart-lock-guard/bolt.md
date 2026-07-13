@@ -3,16 +3,21 @@ id: 010-cart-lock-guard
 unit: 004-cart-lock-guard
 intent: 001-immutable-quote-system
 type: ddd-construction-bolt
-status: in-progress
+status: complete
 stories:
   - 001-cart-lock-guard-service
   - 002-cart-item-and-coupon-seams
   - 003-blocked-attempt-events-audit
 created: 2026-07-11T20:45:00Z
 started: 2026-07-12T23:00:00Z
-completed: null
-current_stage: domain-model
-stages_completed: []
+completed: 2026-07-13T09:45:00Z
+current_stage: null
+stages_completed:
+  - domain-model
+  - technical-design
+  - adr-analysis
+  - implement
+  - test
 
 requires_bolts:
   - 003-proposal-domain
@@ -75,11 +80,11 @@ The guard core: the single lock-decision service, its first two enforcement seam
 
 ## Stages
 
-- [ ] **1. Domain Model**: Pending → ddd-01-domain-model.md
-- [ ] **2. Technical Design**: Pending → ddd-02-technical-design.md
-- [ ] **3. ADR Analysis** (optional): Pending
-- [ ] **4. Implement**: Pending → Service/CartLockGuard, Plugin/
-- [ ] **5. Test**: Pending → ddd-03-test-report.md
+- [x] **1. Domain Model**: Complete → ddd-01-domain-model.md
+- [x] **2. Technical Design**: Complete → ddd-02-technical-design.md
+- [x] **3. ADR Analysis** (optional): Complete → adr-015 (lock derived, guard stateless, enforcement at the funnels)
+- [x] **4. Implement**: Complete → Model/CartLockGuard, Model/Actor/BlockedAttemptActor, Plugin/Quote/{GuardCartItems,GuardCoupons}, Plugin/Checkout/{GuardStorefrontCart,GuardCartItemQty}
+- [x] **5. Test**: Complete → ddd-03-test-report.md
 
 ## Dependencies
 
@@ -91,10 +96,10 @@ The guard core: the single lock-decision service, its first two enforcement seam
 
 ## Success Criteria
 
-- [ ] Item seam integration test: locked throws / normal passes — including the
+- [x] Item seam integration test: locked throws / normal passes — including the
   price-integrity case (qty update must not silently wipe custom_price)
-- [ ] Coupon set/remove blocked on locked quote
-- [ ] `ProposalLockedException` satisfies plugged methods' declared `@throws`
+- [x] Coupon set/remove blocked on locked quote
+- [x] `ProposalLockedException` satisfies plugged methods' declared `@throws`
 
 ## Notes
 

@@ -1,0 +1,69 @@
+<?xml version="1.0"?>
+<!--
+    Bolt 010 (cart-lock-guard) wiring, to be MERGED into
+    app/code/Vendor/SalesProposal/etc/di.xml (bolt 007 owns that file this wave).
+
+    Ships one preference and four plugins. The preference activates CartLockGuardInterface, which had
+    no binding until this bolt (see the note at the top of di.xml). Every plugin is a before-plugin
+    that delegates to the guard and throws ProposalLockedException on a locked cart; none mutates its
+    subject. sortOrder is low so the guard runs before any other before-plugin can act on a mutation
+    it is about to refuse — fail fast, before core or another extension does work that will be undone.
+
+    BlockedAttemptActor needs no entry: it is a concrete class with a constructor-injectable
+    UserContextInterface, resolved by the ObjectManager as-is. The guard's operational LoggerInterface
+    is the framework default; no argument wiring needed.
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:ObjectManager/etc/config.xsd">
+    <!--
+        CartLockGuardInterface -> CartLockGuard. Ships with its implementation (ADR-001); the
+        signature is assertMutable(int $quoteId, string $operation) per the design-gate @api refinement.
+    -->
+    <preference for="Vendor\SalesProposalApi\Api\CartLockGuardInterface"
+                type="Vendor\SalesProposal\Model\CartLockGuard"/>
+
+    <!--
+        API item plane (rows 1-2). One before-plugin on the shared cart-item contract covers customer,
+        admin, integration and guest (GuestCartItemRepository delegates to this interface). save()
+        guards the custom_price-wipe door; deleteById() guards item removal.
+    -->
+    <type name="Magento\Quote\Api\CartItemRepositoryInterface">
+        <plugin name="salesProposalGuardCartItems"
+                type="Vendor\SalesProposal\Plugin\Quote\GuardCartItems"
+                sortOrder="10"/>
+    </type>
+
+    <!--
+        API coupon plane (rows 3-4). One before-plugin on the shared coupon contract covers every
+        coupon route, guest included (GuestCouponManagement delegates here). set() and remove() both
+        change the offer and are both refused on a locked cart.
+    -->
+    <type name="Magento\Quote\Api\CouponManagementInterface">
+        <plugin name="salesProposalGuardCoupons"
+                type="Vendor\SalesProposal\Plugin\Quote\GuardCoupons"
+                sortOrder="10"/>
+    </type>
+
+    <!--
+        Storefront plane (rows 5-7): the door FR-7's seam list omits. Cart page and minicart controllers
+        funnel through Checkout\Model\Cart::{addProduct, addProductsByIds, updateItems, updateItem,
+        removeItem}; updateItem(s) reach the same custom_price wipe from the storefront side. Global
+        area — the plugin only ever fires in frontend, where this class is used.
+    -->
+    <type name="Magento\Checkout\Model\Cart">
+        <plugin name="salesProposalGuardStorefrontCart"
+                type="Vendor\SalesProposal\Plugin\Checkout\GuardStorefrontCart"
+                sortOrder="10"/>
+    </type>
+
+    <!--
+        Storefront residual sub-seam: Cart\UpdateItemQty::execute() mutates the session quote item
+        directly, bypassing both the repository and Checkout\Model\Cart. A before-plugin on execute()
+        refuses the request before the qty is touched. Frontend-only controller; global di is fine.
+    -->
+    <type name="Magento\Checkout\Controller\Cart\UpdateItemQty">
+        <plugin name="salesProposalGuardCartItemQty"
+                type="Vendor\SalesProposal\Plugin\Checkout\GuardCartItemQty"
+                sortOrder="10"/>
+    </type>
+</config>
