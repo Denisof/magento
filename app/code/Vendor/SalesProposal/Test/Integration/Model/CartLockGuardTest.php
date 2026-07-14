@@ -118,16 +118,20 @@ class CartLockGuardTest extends QuoteTotalsIntegrationTestCase
      *
      * @magentoDataFixture Vendor_SalesProposal::Test/Integration/_files/negotiated_product.php
      */
-    public function testAnOrderedProposalDoesNotLock(): void
+    public function testAnOrderedProposalStillLocksItsQuote(): void
     {
+        // INVERTED by bolt 024 (defect B-1): the original claim — "ordered does not lock, the lock
+        // releases with the transaction" — held only while the quote stayed consumed. Core's
+        // restoreQuote() reactivates it after a failed payment, and in that retry window the
+        // negotiated composition must refuse mutation exactly like an enabled cart.
         $quote = $this->createCart([['qty' => 2.0, 'price' => 80.0]]);
         $proposal = $this->linkProposal($quote, [['qty' => 2.0, 'price' => 80.0]]);
         $this->forceStatus((int)$proposal->getEntityId(), ProposalInterface::STATUS_ORDERED);
 
+        $this->expectException(ProposalLockedException::class);
+
         $this->guardActingAs(42, UserContextInterface::USER_TYPE_CUSTOMER)
             ->assertMutable((int)$quote->getId(), CartLockOperation::CART_ITEM_SAVE);
-
-        $this->addToAssertionCount(1);
     }
 
     /**

@@ -100,13 +100,12 @@ class CartLockGuardTest extends TestCase
     }
 
     /**
-     * `enabled` and `accepted` are the ONLY statuses that lock (ADR-015 as amended). An `ordered`
-     * proposal still points at its now-inactive quote, but the transaction is placed and free to
-     * finish — and every other status a linked quote could carry passes too.
+     * The pre-acceptance and terminal-without-money statuses never lock: a draft or open proposal
+     * has no materialized cart to protect, and a revoked or expired one's link is dead history.
      *
      * @dataProvider nonLockingStatusProvider
      */
-    public function testOnlyPostAcceptanceStatusesLock(string $status): void
+    public function testPreAcceptanceStatusesNeverLock(string $status): void
     {
         $this->proposalRepository->method('getByQuoteId')->willReturn($this->proposal($status));
         $this->eventManager->expects(self::never())->method('dispatch');
@@ -120,7 +119,6 @@ class CartLockGuardTest extends TestCase
     public static function nonLockingStatusProvider(): array
     {
         return [
-            'ordered' => [ProposalInterface::STATUS_ORDERED],
             'draft' => [ProposalInterface::STATUS_DRAFT],
             'open' => [ProposalInterface::STATUS_OPEN],
             'revoked' => [ProposalInterface::STATUS_REVOKED],
@@ -129,18 +127,32 @@ class CartLockGuardTest extends TestCase
     }
 
     /**
-     * The revision-2 half of the lock set: an `accepted` proposal's kept, inactive cart still holds
-     * the negotiated custom prices and will be the active cart again on re-enable — it must refuse
-     * mutations exactly like an `enabled` one, or a single qty change wipes custom_price.
+     * The whole locked set (ADR-015 as amended, twice): `accepted` — the kept cart returns on
+     * re-enable; `ordered` — the kept cart returns when a FAILED payment makes core restoreQuote()
+     * it for a retry (bolt 024, defect B-1). Either way the cart holds negotiated custom prices a
+     * single qty change would wipe, so each locks exactly like `enabled`.
+     *
+     * @dataProvider lockingStatusProvider
      */
-    public function testAnAcceptedProposalsKeptCartIsStillLocked(): void
+    public function testEveryLockedStatusRefusesMutation(string $status): void
     {
-        $this->proposalRepository->method('getByQuoteId')
-            ->willReturn($this->proposal(ProposalInterface::STATUS_ACCEPTED));
+        $this->proposalRepository->method('getByQuoteId')->willReturn($this->proposal($status));
 
         $this->expectException(ProposalLockedException::class);
 
         $this->guard->assertMutable(self::QUOTE_ID, CartLockOperation::CART_ITEM_SAVE);
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function lockingStatusProvider(): array
+    {
+        return [
+            'enabled' => [ProposalInterface::STATUS_ENABLED],
+            'accepted' => [ProposalInterface::STATUS_ACCEPTED],
+            'ordered (payment-retry window)' => [ProposalInterface::STATUS_ORDERED],
+        ];
     }
 
     /**

@@ -35,6 +35,27 @@ use Vendor\SalesProposalApi\Api\ProposalRepositoryInterface;
 class CartLockGuard implements CartLockGuardInterface
 {
     /**
+     * The statuses whose materialized cart refuses mutation — THE lock decision, in one place.
+     *
+     * `enabled` and `accepted` since the revision-2 split (ADR-015 as amended). `ordered` joined in
+     * bolt 024 (defect B-1): core's Checkout\Session::restoreQuote() reactivates the materialized
+     * quote after a FAILED payment so the customer can retry — and during that retry window the
+     * negotiated composition must stay fixed exactly as before the first attempt. For the common
+     * case — a consumed quote that is never restored — the entry is dead code by construction: the
+     * guard only runs when an operation targets the quote, and operations only reach active carts.
+     * That, not an activeness check, is the safety argument.
+     *
+     * Public so the storefront's read-side projection (SalesProposalUi CartLockStatus) derives its
+     * answer from THIS list rather than duplicating it — the cross-cutting decision stays in one
+     * service (project standard).
+     */
+    public const LOCKED_STATUSES = [
+        ProposalInterface::STATUS_ENABLED,
+        ProposalInterface::STATUS_ACCEPTED,
+        ProposalInterface::STATUS_ORDERED,
+    ];
+
+    /**
      * @param ProposalRepositoryInterface $proposalRepository
      * @param BlockedAttemptActor $blockedAttemptActor
      * @param ManagerInterface $eventManager
@@ -63,14 +84,13 @@ class CartLockGuard implements CartLockGuardInterface
         // "no proposal" answer and already surfaces as null here; an infrastructure error is not a
         // "mutable" answer and must propagate, so it is deliberately not caught.
         //
-        // Set membership, not equality (ADR-015 as amended, revision 2): an `accepted` proposal's
-        // kept, inactive cart still holds the negotiated custom prices and will become the active
-        // cart again on re-enable — it must refuse mutations exactly like an `enabled` one, or a
-        // single storefront qty change wipes custom_price. `ordered` stays outside the set: the
-        // offer became an order and the lock releases with the transaction.
+        // Set membership, not equality (ADR-015 as amended, twice): an `accepted` proposal's kept,
+        // inactive cart still holds the negotiated custom prices and will become the active cart
+        // again on re-enable; an `ordered` proposal's cart can come BACK as the active cart when a
+        // failed payment makes core restoreQuote() it for a retry — either way, a single storefront
+        // qty change would wipe custom_price out of negotiated money. See LOCKED_STATUSES.
         $proposal = $this->proposalRepository->getByQuoteId($quoteId);
-        $lockedStatuses = [ProposalInterface::STATUS_ENABLED, ProposalInterface::STATUS_ACCEPTED];
-        if ($proposal === null || !in_array($proposal->getStatus(), $lockedStatuses, true)) {
+        if ($proposal === null || !in_array($proposal->getStatus(), self::LOCKED_STATUSES, true)) {
             return;
         }
 

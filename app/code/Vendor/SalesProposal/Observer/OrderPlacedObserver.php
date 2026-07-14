@@ -8,6 +8,7 @@ use Magento\Framework\Event\Observer;
 use Magento\Framework\Event\ObserverInterface;
 use Magento\Sales\Api\Data\OrderInterface;
 use Psr\Log\LoggerInterface;
+use Vendor\SalesProposal\Model\Order\OrderRelinker;
 use Vendor\SalesProposal\Model\Proposal\StateMachine;
 use Vendor\SalesProposal\Model\Proposal\TransitionContext;
 use Vendor\SalesProposalApi\Api\Data\ProposalInterface;
@@ -36,24 +37,32 @@ use Vendor\SalesProposalApi\Api\ProposalRepositoryInterface;
  * right is the customer the offer was addressed to — the only person the cart lock guard admits to
  * this checkout in the first place.
  *
+ * An ALREADY-ordered proposal is not a replay anomaly anymore (bolt 024): it is either the
+ * at-least-once redelivery of the same order — the relinker's silent no-op — or the payment-retry
+ * flow, where core restoreQuote()d the cart after a failed payment and the retried checkout produced
+ * a NEW order; the relinker then moves order_id to the order that actually succeeded, with one
+ * audited salesproposal_ordered carrying both ids. The state machine is not involved: a re-link is a
+ * linkage write, not a transition, and ordered -> ordered stays illegal (ADR-008).
+ *
  * WHY NOTHING IS EVER RETHROWN: by the time this event fires, payment is captured and the order is
- * committed. An exception here would put an error page over a SUCCESSFUL purchase. So every failure —
- * including the expected InvalidTransitionException when an at-least-once event delivery replays
- * against an already-ordered proposal — is terminally handled at this outermost boundary: logged to
- * the operational channel with the full context (proposal, order, quote, exception), never re-wrapped,
- * never swallowed silently. The lock has released either way; a genuinely failed close is an anomaly
- * an operator can find and finish by the ids in the log line.
+ * committed. An exception here would put an error page over a SUCCESSFUL purchase. So every failure
+ * is terminally handled at this outermost boundary: logged to the operational channel with the full
+ * context (proposal, order, quote, exception), never re-wrapped, never swallowed silently. A
+ * genuinely failed close or re-link is an anomaly an operator can find and finish by the ids in the
+ * log line.
  */
 class OrderPlacedObserver implements ObserverInterface
 {
     /**
      * @param ProposalRepositoryInterface $proposalRepository
      * @param StateMachine $stateMachine
+     * @param OrderRelinker $orderRelinker
      * @param LoggerInterface $logger
      */
     public function __construct(
         private ProposalRepositoryInterface $proposalRepository,
         private StateMachine $stateMachine,
+        private OrderRelinker $orderRelinker,
         private LoggerInterface $logger
     ) {
     }
@@ -107,6 +116,30 @@ class OrderPlacedObserver implements ObserverInterface
 
         $proposal = $this->proposalRepository->getByQuoteId((int)$quoteId);
         if ($proposal === null) {
+            return;
+        }
+
+        // The payment-retry window (bolt 024, defect B-1): an already-ordered proposal seeing a NEW
+        // order means the first payment failed, core restoreQuote()d the cart, and the retry
+        // succeeded — the link follows the money through the relinker (a validated linkage write,
+        // not a transition; ordered -> ordered stays illegal, ADR-008). A replayed event with the
+        // SAME order id is the relinker's silent no-op — no more error log crying wolf on
+        // at-least-once delivery.
+        if ($proposal->getStatus() === ProposalInterface::STATUS_ORDERED) {
+            try {
+                $this->orderRelinker->relink($proposal, $order);
+            } catch (\Throwable $e) {
+                $this->logger->error(
+                    'Sales proposal could not be re-linked after a retried order placement',
+                    [
+                        'proposal_id' => (int)$proposal->getEntityId(),
+                        'order_id' => (int)$order->getEntityId(),
+                        'quote_id' => (int)$quoteId,
+                        'exception' => $e,
+                    ]
+                );
+            }
+
             return;
         }
 

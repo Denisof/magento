@@ -10,6 +10,7 @@ use Magento\Sales\Model\Order;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
+use Vendor\SalesProposal\Model\Order\OrderRelinker;
 use Vendor\SalesProposal\Model\Proposal\StateMachine;
 use Vendor\SalesProposal\Model\Proposal\TransitionContext;
 use Vendor\SalesProposal\Observer\OrderPlacedObserver;
@@ -46,6 +47,11 @@ class OrderPlacedObserverTest extends TestCase
      */
     private LoggerInterface $logger;
 
+    /**
+     * @var OrderRelinker&MockObject
+     */
+    private OrderRelinker $orderRelinker;
+
     private OrderPlacedObserver $observer;
 
     protected function setUp(): void
@@ -53,10 +59,12 @@ class OrderPlacedObserverTest extends TestCase
         $this->proposalRepository = $this->createMock(ProposalRepositoryInterface::class);
         $this->stateMachine = $this->createMock(StateMachine::class);
         $this->logger = $this->createMock(LoggerInterface::class);
+        $this->orderRelinker = $this->createMock(OrderRelinker::class);
 
         $this->observer = new OrderPlacedObserver(
             $this->proposalRepository,
             $this->stateMachine,
+            $this->orderRelinker,
             $this->logger
         );
     }
@@ -136,16 +144,15 @@ class OrderPlacedObserverTest extends TestCase
     }
 
     /**
-     * The replay case: an at-least-once delivery fires the event twice, the second transition is
-     * illegal (ordered allows no exit), and the machine throws. The anomaly is LOGGED with its full
-     * context — proposal, order, quote, exception — and never rethrown: the order is real and paid,
-     * and an error page over a successful purchase is the one outcome this observer may not produce.
+     * A genuinely failed transition (infrastructure, not replay) is LOGGED with its full context —
+     * proposal, order, quote, exception — and never rethrown: the order is real and paid, and an
+     * error page over a successful purchase is the one outcome this observer may not produce.
      */
     public function testAFailedTransitionIsLoggedWithContextAndNeverRethrown(): void
     {
-        $proposal = $this->proposal(ProposalInterface::STATUS_ORDERED);
+        $proposal = $this->proposal(ProposalInterface::STATUS_ENABLED);
         $this->proposalRepository->method('getByQuoteId')->willReturn($proposal);
-        $cause = new InvalidTransitionException(__('ordered allows no exit'));
+        $cause = new InvalidTransitionException(__('persistence refused'));
         $this->stateMachine->method('transition')->willThrowException($cause);
 
         $this->logger->expects(self::once())->method('error')
@@ -156,6 +163,50 @@ class OrderPlacedObserverTest extends TestCase
                         $context['proposal_id'] === self::PROPOSAL_ID
                         && $context['order_id'] === self::ORDER_ID
                         && $context['quote_id'] === self::QUOTE_ID
+                        && $context['exception'] === $cause
+                )
+            );
+
+        $this->observer->execute($this->observerFor(['order' => $this->order()]));
+    }
+
+    /**
+     * The payment-retry window (bolt 024): an already-ordered proposal seeing an order is the
+     * relinker's business — the state machine is never asked for the illegal ordered -> ordered
+     * move, and nothing is logged as an error. The relinker itself decides between the silent
+     * same-order no-op and the real re-link.
+     */
+    public function testAnAlreadyOrderedProposalIsHandedToTheRelinkerNotTheMachine(): void
+    {
+        $proposal = $this->proposal(ProposalInterface::STATUS_ORDERED);
+        $this->proposalRepository->method('getByQuoteId')->willReturn($proposal);
+        $order = $this->order();
+
+        $this->orderRelinker->expects(self::once())->method('relink')->with($proposal, $order);
+        $this->stateMachine->expects(self::never())->method('transition');
+        $this->logger->expects(self::never())->method('error');
+
+        $this->observer->execute($this->observerFor(['order' => $order]));
+    }
+
+    /**
+     * And when the relinker itself fails, the same outermost rule holds: logged with context,
+     * never rethrown over a successful purchase.
+     */
+    public function testAFailedRelinkIsLoggedWithContextAndNeverRethrown(): void
+    {
+        $proposal = $this->proposal(ProposalInterface::STATUS_ORDERED);
+        $this->proposalRepository->method('getByQuoteId')->willReturn($proposal);
+        $cause = new \RuntimeException('deadlock');
+        $this->orderRelinker->method('relink')->willThrowException($cause);
+
+        $this->logger->expects(self::once())->method('error')
+            ->with(
+                self::stringContains('could not be re-linked'),
+                self::callback(
+                    static fn (array $context): bool =>
+                        $context['proposal_id'] === self::PROPOSAL_ID
+                        && $context['order_id'] === self::ORDER_ID
                         && $context['exception'] === $cause
                 )
             );

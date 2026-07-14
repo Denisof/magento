@@ -6,6 +6,11 @@ namespace Vendor\SalesProposal\Model\Event;
 
 /**
  * An order has been placed from the materialized quote: enabled -> ordered.
+ *
+ * Dispatched a second time when a payment retry re-links the proposal to the order that actually
+ * succeeded (bolt 024, defect B-1): previousOrderId then names the dead order the link moved away
+ * from, so the ONE audit line this event produces carries both ids. Null on the first, ordinary
+ * placement — observers distinguish the two without a second event name.
  */
 final class ProposalOrderedPayload extends AbstractProposalEventPayload
 {
@@ -21,6 +26,7 @@ final class ProposalOrderedPayload extends AbstractProposalEventPayload
      * @param string $occurredAt
      * @param int|null $quoteId The native quote the order was placed from.
      * @param int|null $orderId The resulting order.
+     * @param int|null $previousOrderId On a payment-retry re-link: the failed order the link left.
      */
     public function __construct(
         int $proposalId,
@@ -28,9 +34,18 @@ final class ProposalOrderedPayload extends AbstractProposalEventPayload
         int|string $actorId,
         string $occurredAt,
         private ?int $quoteId,
-        private ?int $orderId
+        private ?int $orderId,
+        private ?int $previousOrderId = null
     ) {
         parent::__construct($proposalId, $actorType, $actorId, $occurredAt);
+    }
+
+    /**
+     * Get the order the link moved away from on a payment-retry re-link, or null on first placement.
+     */
+    public function getPreviousOrderId(): ?int
+    {
+        return $this->previousOrderId;
     }
 
     /**
@@ -62,6 +77,11 @@ final class ProposalOrderedPayload extends AbstractProposalEventPayload
      */
     public function getEventContext(): array
     {
-        return ['quote_id' => $this->quoteId, 'order_id' => $this->orderId];
+        $context = ['quote_id' => $this->quoteId, 'order_id' => $this->orderId];
+        if ($this->previousOrderId !== null) {
+            $context['previous_order_id'] = $this->previousOrderId;
+        }
+
+        return $context;
     }
 }

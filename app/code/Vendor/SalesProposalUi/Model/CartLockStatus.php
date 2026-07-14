@@ -6,6 +6,7 @@ namespace Vendor\SalesProposalUi\Model;
 
 use Magento\Checkout\Model\Session as CheckoutSession;
 use Vendor\SalesProposalApi\Api\Data\ProposalInterface;
+use Vendor\SalesProposal\Model\CartLockGuard;
 use Vendor\SalesProposalApi\Api\ProposalRepositoryInterface;
 
 /**
@@ -14,8 +15,8 @@ use Vendor\SalesProposalApi\Api\ProposalRepositoryInterface;
  * CartLockGuardInterface is the enforcement decision point, but it only offers the throwing
  * assertMutable(); the presentation needs the same answer as a question. This class derives it
  * exactly the way the guard does — the session quote's id keyed into
- * ProposalRepositoryInterface::getByQuoteId(), locked iff the linked proposal is `enabled` or
- * `accepted` (ADR-015 as amended) — in
+ * ProposalRepositoryInterface::getByQuoteId(), locked iff its proposal is in the guard's own
+ * LOCKED_STATUSES (ADR-015 as amended; ordered joined in bolt 024 for the payment-retry window) — in
  * ONE place, so the lock banner ViewModel and the customer-data section are thin delegates and no
  * template or second class ever re-states the rule. Enforcement stays server-side in the guard;
  * everything read from here is UX courtesy.
@@ -85,8 +86,9 @@ class CartLockStatus
         // Set membership mirrors CartLockGuard (ADR-015 as amended): the session quote here is by
         // definition the ACTIVE one, so in practice it belongs to an `enabled` proposal — but the
         // lock signal must never disagree with the guard about what is locked.
-        $lockedStatuses = [ProposalInterface::STATUS_ENABLED, ProposalInterface::STATUS_ACCEPTED];
-        if ($proposal === null || !in_array($proposal->getStatus(), $lockedStatuses, true)) {
+        // THE guard's own list, never a local copy (bolt 024): a duplicated status set is exactly
+        // how the read side and the enforcement side start disagreeing about what is locked.
+        if ($proposal === null || !in_array($proposal->getStatus(), CartLockGuard::LOCKED_STATUSES, true)) {
             return null;
         }
 

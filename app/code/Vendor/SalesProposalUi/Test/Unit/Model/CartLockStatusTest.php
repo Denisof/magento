@@ -82,12 +82,15 @@ class CartLockStatusTest extends TestCase
     /**
      * @return void
      */
-    public function testAnOrderedProposalNoLongerLocksTheCart(): void
+    public function testAnOrderedProposalLocksTheRestoredCart(): void
     {
+        // INVERTED by bolt 024 (defect B-1): an ordered proposal's quote in the SESSION means core
+        // restoreQuote()d it after a failed payment — the retry window — and the read side must
+        // report locked exactly as the guard now enforces (one shared LOCKED_STATUSES list).
         $this->primeSessionQuote(self::QUOTE_ID, $this->proposalInStatus(ProposalInterface::STATUS_ORDERED));
 
-        self::assertFalse($this->cartLockStatus->isLocked());
-        self::assertNull($this->cartLockStatus->getLockingProposal());
+        self::assertTrue($this->cartLockStatus->isLocked());
+        self::assertNotNull($this->cartLockStatus->getLockingProposal());
     }
 
     /**

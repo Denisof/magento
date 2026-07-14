@@ -13,6 +13,7 @@ use Vendor\SalesProposal\Test\Integration\Support\ManagementIntegrationTestCase;
 use Vendor\SalesProposal\Test\Integration\Support\PayloadSpyObserver;
 use Vendor\SalesProposalApi\Api\CartLockGuardInterface;
 use Vendor\SalesProposalApi\Api\Data\FeeInterface;
+use Vendor\SalesProposalApi\Api\Exception\ProposalLockedException;
 use Vendor\SalesProposalApi\Api\Data\FeeInterfaceFactory;
 use Vendor\SalesProposalApi\Api\Data\ProposalInterface;
 use Vendor\SalesProposalApi\Api\Data\ProposalInterfaceFactory;
@@ -77,7 +78,7 @@ class OrderPlacedObserverTest extends ManagementIntegrationTestCase
      *   while order.base_grand_total additionally carries the shipping that was never negotiated;
      * - the proposal is `ordered` with order_id stamped, via the state machine (one salesproposal_ordered
      *   payload carrying the order id, one audited transition);
-     * - the quote is inactive and the lock guard no longer refuses it — released naturally, no unlock;
+     * - the quote is inactive and STAYS locked (bolt 024: the retry window) — inert while consumed;
      * - the order read through OrderRepositoryInterface names its proposal on extension attributes.
      *
      * @magentoDataFixture Magento/Customer/_files/customer.php
@@ -146,11 +147,18 @@ class OrderPlacedObserverTest extends ManagementIntegrationTestCase
             (int)$extensionAttributes->getSalesProposal()->getEntityId()
         );
 
-        // The lock released naturally (story 005 AC3): the quote is inactive, and the guard — which
-        // derives the lock from the post-acceptance statuses (ADR-015 as amended) — no longer refuses it. There is no
-        // unlock step to assert because none exists.
+        // INVERTED by bolt 024 (defect B-1): the quote is inactive as before — but the lock does
+        // NOT release on ordering anymore, because core restoreQuote() can bring this exact cart
+        // back for a payment retry. For a consumed quote the lock is inert by construction (no
+        // operation reaches an inactive cart); a direct probe now correctly refuses.
         self::assertFalse((bool)$this->cartRepository->get($quoteId)->getIsActive());
-        $this->objectManager->get(CartLockGuardInterface::class)->assertMutable($quoteId, 'post-order probe');
+        try {
+            $this->objectManager->get(CartLockGuardInterface::class)
+                ->assertMutable($quoteId, 'post-order probe');
+            self::fail('An ordered proposal\'s cart must stay locked for the retry window (bolt 024).');
+        } catch (ProposalLockedException $exception) {
+            self::assertStringContainsString('fixed by sales proposal', $exception->getMessage());
+        }
     }
 
     /**
