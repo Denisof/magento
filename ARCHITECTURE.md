@@ -38,12 +38,12 @@ item sorting) becomes **columns of one row**.
 | # | Legacy weakness | This solution |
 |---|---|---|
 | 1 | Repository has only `get()`/`save()` | Full contract: `get`, `getList(SearchCriteria)`, `save`, `delete`, `deleteById`, plus `getByQuoteId`/`getByOrderId` (`Model/ProposalRepository.php`) |
-| 2 | Zero domain events | 7 lifecycle/guard events with typed payload objects, dispatched from one choke point (`Model/Proposal/StateMachine.php`) |
+| 2 | Zero domain events | 8 lifecycle/guard events with typed payload objects, dispatched from one choke point (`Model/Proposal/StateMachine.php`) |
 | 3 | `throw new X(__($e))` loses the chain | Domain exception hierarchy; every rethrow passes the original as `$cause`; zero unchained rethrows in the module |
 | 4 | 7 plugins each re-implementing `isImmutable()` | One `CartLockGuard` service; plugins are thin delegations on service contracts |
 | 5 | No audit trail | Event-driven structured JSON audit log (who/what/when/IP/result) to a dedicated file, including *blocked* attempts |
 | 6 | Status derived on every request, uncached | Status is a stored first-class column; request-scope identity map with negative-result caching |
-| 9 | 2 REST endpoints | 11 routes across two auth planes, full SearchCriteria support |
+| 9 | 2 REST endpoints | 12 routes across two auth planes, full SearchCriteria support |
 | 10 | No rate limiting | Registered into Magento core's backpressure framework — 429 + `Retry-After`, 100 req/hour default, configurable |
 | 11 | Generic "cannot be modified" errors | Operation-specific messages naming the proposal and the next step; machine-readable `error_code` on API responses |
 | 12 | Micro-table proliferation (critical) | 8–10 auxiliary tables collapse into 2; list query has zero JOIN fan-out (§3) |
@@ -103,10 +103,10 @@ sales_proposal
 ├── terms_accepted_at       absorbs TermsAndConditions
 ├── custom_fees             JSON — absorbs CustomFee (typed Fee value objects in PHP)
 ├── currency_code, grand_total
-├── materialized_quote_id   UNIQUE — the only link to a core quote, set at activation
+├── materialized_quote_id   UNIQUE — the only link to a core quote, set at first enablement
 ├── order_id                set when the order is placed
 ├── created_by              admin username / integration name
-└── created_at / updated_at / activated_at
+└── created_at / updated_at / enabled_at
 
 sales_proposal_item
 ├── item_id, proposal_id    FK → sales_proposal, ON DELETE CASCADE
@@ -143,7 +143,7 @@ access pattern. In PHP the column is hydrated into typed `Fee` objects
 The legacy `ImmutableQuote` module and this system can coexist during transition:
 
 1. Backfill: one script walks legacy immutable quotes and creates a proposal per
-   quote (`status = activated`, `materialized_quote_id` = the existing quote id,
+   quote (`status = enabled`, `materialized_quote_id` = the existing quote id,
    items copied from `quote_item` with `custom_price` as the negotiated price).
    Metadata from the sibling micro-tables (expiration, PO reference, fees, sorting)
    maps 1:1 onto proposal columns.
@@ -217,11 +217,15 @@ long-lived processes (queue consumers, application server) don't leak state acro
 requests. This is what makes the guard effectively free after its first lookup.
 
 **Finite State Machine (State).** `Model/Proposal/StateMachine` owns the transition
-table `draft → open → activated → ordered`, with `revoked` and `expired` as terminal
-branches. It is the *only* writer of the status field; illegal transitions (30 of the
-36 possible pairs) throw `InvalidTransitionException`. Self-transitions are rejected
-rather than treated as idempotent no-ops, so "already enabled" surfaces as an explicit
-state-conflict the caller can distinguish. *Alternative considered:* status resolver
+table `draft → open → enabled → ordered`, with the park/resume pair `enabled ⇄
+accepted` (the customer disables the proposal cart to resume normal shopping, and
+re-enables it later without a fresh terms prompt) and `revoked`/`expired` as terminal
+branches. It is the *only* writer of the status field; illegal transitions (41 of the
+49 possible pairs, including all 7 self-transitions) throw
+`InvalidTransitionException` — self-transitions are rejected at the state-machine
+level, and the service layer decides where idempotence is appropriate (re-enabling an
+already-enabled proposal is a deliberate no-op at the edge, not a hidden
+self-transition). *Alternative considered:* status resolver
 computing state from underlying facts (the legacy approach) — rejected as the direct
 cause of legacy weakness #6 (recomputed on every request, uncacheable, no single write
 authority). Only `expired` is additionally derived on read from `expires_at`, so
@@ -233,7 +237,12 @@ display never lags the cron that persists it.
 `CartLockGuardInterface::assertMutable(int $quoteId, string $operation)` makes every
 lock decision; plugins on service contracts delegate to it. Adding a prevention point
 costs a 3-line plugin and zero new logic. `CartLockOperation` enumerates the guarded
-operations so messages and audit records are consistent per operation. *Alternative
+operations so messages and audit records are consistent per operation. The locked
+set is `enabled`, `accepted`, **and `ordered`**: core's
+`Checkout\Session::restoreQuote()` reactivates a quote after a failed payment so the
+customer can retry, and without `ordered` in the set that retry window would expose
+the negotiated composition to mutation. For the common consumed-quote case the
+extension is inert by construction — operations only ever reach active carts. *Alternative
 considered:* observer on `sales_quote_save_before` — rejected because it fires too
 late (after collectTotals side effects) and cannot name the operation being blocked.
 
@@ -268,8 +277,9 @@ a raw array — under the `payload` key.
 |---|---|---|---|
 | `salesproposal_created` | draft created | customer id, store id, created_by | ERP/CRM sync start, notification |
 | `salesproposal_opened` | draft finalized → open | expires_at | "your offer is ready" email, webhook |
-| `salesproposal_activated` | customer enables → materialized | materialized quote id, terms_accepted_at | analytics funnel, ERP status update |
-| `salesproposal_ordered` | order placed from locked quote | order id | commission systems, ERP order link |
+| `salesproposal_enabled` | customer enables → materialized cart becomes active | materialized quote id, terms_accepted_at | analytics funnel, ERP status update |
+| `salesproposal_disabled` | customer parks the proposal cart (`enabled → accepted`) | materialized quote id | analytics, support tooling |
+| `salesproposal_ordered` | order placed from locked quote; re-dispatched with the new order id when a payment-retry placement re-links the proposal | order id | commission systems, ERP order link |
 | `salesproposal_revoked` | sales side withdraws | actor | customer notification |
 | `salesproposal_expired` | cron passes `expires_at` | expires_at | re-engagement campaigns |
 | `salesproposal_modification_blocked` | guard refuses an operation | quote id, operation, actor | **audit**, abuse detection, support tooling |
@@ -346,7 +356,8 @@ Sales plane (granular ACL):
 Customer plane (self + ownership validation):
   GET    /V1/sales-proposals/mine                  my proposals
   GET    /V1/sales-proposals/mine/:id              my proposal detail
-  POST   /V1/sales-proposals/mine/:id/enable       accept → materialize
+  POST   /V1/sales-proposals/mine/:id/enable       accept → materialize → active cart
+  POST   /V1/sales-proposals/mine/:id/disable      park the proposal cart, resume shopping
 ```
 
 ### Validation and error contract
@@ -468,6 +479,45 @@ omission (§6).
 **8. Fees in JSON forgo relational querying.** "Find all proposals with fee X" would
 require a schema change (generated column + index) — accepted because no such access
 pattern exists, and the aggregate boundary predicts it won't.
+
+**9. Cart focus is a stored mirror of `quote.is_active` — a deliberate redundancy.**
+The `enabled ⇄ accepted` pair records which cart is the customer's current one, and
+the module mirrors it into core's own flag by a transactional switch
+(`Model/Materializer/CartSwitcher.php`). That is two records of one fact, and the
+consistency between them is held by discipline (single writer, one transaction per
+switch, stored-status validation) rather than by construction. Three alternatives
+were analyzed against core sources and rejected:
+
+- *Session-stored active id* — the lock becomes underivable for token-based REST
+  calls and other devices, and activation dies with the session; unacceptable for
+  B2B buyers who return days later.
+- *Deriving focus from `quote.is_active`* (store only acceptance, compute the rest)
+  — core itself makes the flag unreliable as a source of truth:
+  `Checkout\Session::restoreQuote()` reactivates quotes after failed payments with
+  no domain hook, `sales_clean_quotes` deletes quotes with no `is_active` filter,
+  the active-quote lookup is website-scoped, and login-merge can shift active-quote
+  identity with no dedicated event.
+- *Read-interception* (never write `is_active`; intercept every "give me the
+  customer's cart" path) — requires at least four `around` seams across
+  `CartRepositoryInterface` and `Checkout\Session` (one inside a core method that
+  physically deletes quote rows on login-merge), and every core, admin, reporting,
+  or third-party consumer that reads `is_active` directly still disagrees. It
+  trades one tested, transaction-scoped write seam for an open-ended set of
+  per-request read seams.
+
+The mirror, with its compensations (rebuild self-heal for cron-deleted parked
+carts, bounded resume heuristic, byte-identical totals assertion on re-enable), is
+the design that keeps the entire Magento ecosystem in agreement by speaking the
+flag core itself checks everywhere. The full analysis is preserved as a decision
+record in the development artifacts.
+
+**10. A cancelled proposal order does not reopen the proposal.** `ordered` is
+terminal. When payment fails and core restores the quote for a retry, the cart
+stays locked (§4) and a successful retry re-links `order_id` (audited, re-announced
+via `salesproposal_ordered`); but an order that is cancelled outright leaves the
+proposal `ordered` — negotiating the offer again requires a new proposal. This is a
+scoping decision: re-opening would need its own transition semantics, expiry
+interaction, and audit story, none of which the requirements define.
 
 **Future improvement areas:** GraphQL coverage for headless storefronts; a webhook
 dispatcher consuming the existing domain events; an admin grid UI for proposal

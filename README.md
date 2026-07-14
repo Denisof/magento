@@ -92,16 +92,23 @@ enable time regardless of what the stored status still says.
 ### The lifecycle
 
 ```
-draft ──open──► open ──enable (customer)──► activated ──order placed──► ordered
-  │               │                            │
-  └──► revoked ◄──┘                            └── re-enable is idempotent
+draft ──open──► open ──enable (customer)──► enabled ──order placed──► ordered
+  │               │                           │  ▲
+  │               │                   disable │  │ re-enable (no terms re-prompt)
+  │               │                           ▼  │
+  │               │                         accepted
+  └──► revoked ◄──┘
                   └──expires_at passed──► expired
 ```
 
 Items and fees can only be changed while the proposal is a `draft`. Opening it
 publishes the offer; from that point it is immutable. When the customer enables it,
-the proposal is materialized into a real Magento quote at the negotiated prices, and
-that quote is locked until the order is placed.
+the proposal is materialized into a real Magento quote at the negotiated prices, that
+quote becomes the active cart, and it stays locked until the order is placed. The
+customer can `disable` an enabled proposal to resume normal shopping — the proposal
+moves to `accepted` (terms stay signed), its cart is parked but still locked, and the
+previous ordinary cart is restored; re-enabling switches back without a fresh terms
+prompt.
 
 ### Quick walkthrough (sales plane, admin token)
 
@@ -138,6 +145,10 @@ curl -s https://example.test/rest/V1/sales-proposals/mine \
 curl -s -X POST https://example.test/rest/V1/sales-proposals/mine/1/enable \
   -H "Authorization: Bearer $CUSTOMER_TOKEN" -H 'Content-Type: application/json' \
   -d '{"acceptTerms":true}'
+
+# Park it again and resume normal shopping (re-enable later without a terms re-prompt)
+curl -s -X POST https://example.test/rest/V1/sales-proposals/mine/1/disable \
+  -H "Authorization: Bearer $CUSTOMER_TOKEN"
 ```
 
 Storefront equivalent: **My Account → My Proposals** lists the customer's proposals

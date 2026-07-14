@@ -472,7 +472,7 @@
                 "{{proposal_id}}"
               ]
             },
-            "description": "ACL: Vendor_SalesProposal::revoke. Withdraws a draft or open offer. Returns 409 invalid_transition once the proposal is activated or ordered. Skip this request if you want to run the customer-plane enable flow on this proposal."
+            "description": "ACL: Vendor_SalesProposal::revoke. Withdraws a draft or open offer. Returns 409 invalid_transition once the proposal is enabled, accepted, or ordered — a signed offer cannot be withdrawn. Skip this request if you want to run the customer-plane enable flow on this proposal."
           }
         }
       ]

@@ -269,7 +269,10 @@ change quantities, apply/remove coupons, merge carts — is refused with
 `proposal_locked` and audited. Checkout itself (addresses, shipping method,
 payment, place order) proceeds normally; negotiated prices are fixed via custom
 prices and survive checkout unchanged. When the order is placed the proposal
-transitions to `ordered` and the lock is released with it.
+transitions to `ordered`; the consumed cart is inactive, and if a failed payment
+causes Magento to restore it for a retry, it remains locked — the composition stays
+fixed while checkout itself (and the retried order placement) completes normally. A
+successful retry re-links the proposal to the new order.
 
 ---
 
