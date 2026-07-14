@@ -82,3 +82,26 @@ keeps bolts 018 → 019 → 020 → 021 individually deployable.
 implementing the disable/re-enable flows (bolt 019); wondering why a parked, inactive
 cart still refuses mutations; tempted to key the lock on `is_active` or on `enabled`
 alone.
+
+## Amended 2026-07-14 (bolt 024 — the payment-retry window, defect B-1)
+
+**`ordered` joins the locked set: LOCKED_STATUSES = {enabled, accepted, ordered}.** The original
+decision 1 said "`ordered` does not lock — the offer became an order and the lock releases with the
+transaction." That claim held only while the quote stayed consumed. Core's
+`Checkout\Session::restoreQuote()` reactivates the materialized quote after a FAILED payment so the
+customer can retry — and in that window the pre-024 guard answered "mutable" for a cart full of
+negotiated `custom_price` values (one storefront qty change wipes them). The lock releases with the
+transaction ONLY when the quote is never restored; for the never-restored common case the new entry
+is dead code by construction, because the guard runs only on operations, and operations only reach
+active carts.
+
+The companion fix, outside this ADR's scope but part of the same defect: the retried placement's
+NEW order is re-linked to the proposal (`OrderRelinker` — a validated linkage write, not a
+transition; `ordered → ordered` stays illegal per ADR-008), and same-order-id replays became a
+silent idempotent no-op. Considered and rejected: a `restore_quote` observer — the status-derived
+lock keeps the module independent of core's retry mechanics. Out of scope, documented: order
+CANCELLATION does not reopen the proposal; `ordered` stays terminal.
+
+**Read when (additional)**: handling payment failures/retries; touching OrderPlacedObserver;
+wondering why a cart stays locked after its order was placed; asked to support order cancellation
+reopening a proposal.

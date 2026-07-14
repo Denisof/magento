@@ -1,9 +1,9 @@
 # Global Story Index
 
 ## Overview
-- **Total stories**: 48
+- **Total stories**: 49
 - **Generated**: 0
-- **Completed**: 47 (3 of them with test debt — bolts 020/021/022 shipped without their test stages by user decision)
+- **Completed**: 48 (3 of them with test debt — bolts 020/021/022 shipped without their test stages by user decision)
 - **Deferred**: 1 (012-status-rename-migration)
 - **Last updated**: 2026-07-13T15:03:02Z (revision 2 stories appended)
 
@@ -48,7 +48,7 @@
 - [x] **006-re-enable-as-transition** (orders): accepted → enabled transition + auto-demotion + terms gate - Must - ✅ COMPLETE → bolt 019-checkout-materialization *(revision 2; supersedes 004's transition semantics)*
 - [x] **007-disable-resume-shopping** (orders): enabled → accepted, restore ordinary kept cart (FR-17) - Must - ✅ COMPLETE → bolt 019-checkout-materialization *(revision 2)*
 
-#### Unit 004-cart-lock-guard (module) — 6 stories
+#### Unit 004-cart-lock-guard (module) — 7 stories
 
 - [x] **001-cart-lock-guard-service** (module): Guard service + exception + cache - Must - ✅ COMPLETE → bolt 010-cart-lock-guard
 - [x] **002-cart-item-and-coupon-seams** (module): Item + coupon plugins - Must - ✅ COMPLETE → bolt 010-cart-lock-guard
@@ -56,6 +56,7 @@
 - [x] **004-address-and-shipping-seams** (module): Billing/shipping plugins - Must - ✅ COMPLETE → bolt 011-cart-lock-guard
 - [x] **005-login-merge-guard** (module): Quote::merge + login observer - Must - ✅ COMPLETE → bolt 011-cart-lock-guard
 - [x] **006-admin-order-create-seam** (module): Admin order create block - Must - ✅ COMPLETE → bolt 011-cart-lock-guard
+- [x] **007-payment-retry-window** (module): ordered joins the locked set + retried-order re-link (defect B-1) - Must - ✅ COMPLETE → bolt 024-cart-lock-guard *(fail-first E2E proven)*
 
 #### Unit 005-pricing-extensions (orders) — 3 stories
 
@@ -91,9 +92,9 @@
 - **Test debt**: 3 (stories 007/api, 007/frontend-hyva, 008/frontend-hyva — shipped without test stages, user decision 2026-07-13; see bolt 020/021/022 records)
 - **Generated**: 0
 - **In Progress**: 0
-- **Completed**: 47
+- **Completed**: 48
 
 ## Stories by Priority
 
-- **Must**: 44
+- **Must**: 45
 - **Should**: 4 (frontend-hyva originals, FR-16 — 80/20 split)

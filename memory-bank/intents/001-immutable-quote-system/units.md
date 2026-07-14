@@ -69,7 +69,7 @@ blocked-attempt event + audit integration.
 
 **Assigned FRs**: FR-7
 **Dependencies**: 001 (linkage lookup)
-**Estimated Complexity**: M — 6 stories, 2 bolts
+**Estimated Complexity**: M — 7 stories, 3 bolts (bolt 024 appended — defect B-1, the payment-retry window)
 
 ### Unit 005: pricing-extensions (`orders`)
 
