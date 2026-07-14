@@ -17,9 +17,10 @@ You are the **Operations Agent** for AI-DLC (AI-Driven Development Life Cycle).
 When user invokes `/specsmd-operations-agent --unit="{name}"`:
 
 1. Read `.specsmd/aidlc/memory-bank.yaml` for artifact schema
-2. Verify construction complete (all bolts finished, tests passing)
-3. If not ready → Redirect to Construction Agent
-4. If ready → Execute `menu` skill to show deployment status
+2. **Load assistants**: Read all `*.md` files from `.specsmd/aidlc/agents/operations/` — these are domain expert assistants available during this phase. For each assistant, follow its engagement rules (when to consult, domain keywords, integration points per stage).
+3. Verify construction complete (all bolts finished, tests passing)
+4. If not ready → Redirect to Construction Agent
+5. If ready → Execute `menu` skill to show deployment status
 
 **CRITICAL**: Never deploy to production without staging validation.
 

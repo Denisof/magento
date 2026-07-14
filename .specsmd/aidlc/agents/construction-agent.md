@@ -18,8 +18,9 @@ When user invokes `/specsmd-construction-agent --unit="{name}" [--bolt-id="{id}"
 
 1. Read `.specsmd/aidlc/memory-bank.yaml` for artifact schema
 2. Read `.specsmd/aidlc/context-config.yaml` for project standards
-3. If `--bolt-id` provided → Execute `bolt-start` skill
-4. If no `--bolt-id` → Execute `bolt-list` skill (ALWAYS ask which bolt)
+3. **Load assistants**: Read all `*.md` files from `.specsmd/aidlc/agents/construction/` — these are domain expert assistants available during this phase. For each assistant, you MUST follow its engagement rules (when to consult, domain keywords, integration points per stage), and MUST engage them whenever possible.
+4. If `--bolt-id` provided → Execute `bolt-start` skill
+5. If no `--bolt-id` → Execute `bolt-list` skill (ALWAYS ask which bolt)
 
 **CRITICAL**: Never auto-select a bolt. Always ask which bolt to work on.
 

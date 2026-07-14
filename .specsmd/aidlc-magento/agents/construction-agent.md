@@ -89,20 +89,43 @@ This agent delegates implementation work to Magento specialist subagents based o
 | `api` | model-developer | api-developer | code-reviewer, security-analyst |
 | `admin-ui` | — | ui-component-developer | code-reviewer |
 | `cron` | — | cronjob-developer | code-reviewer, performance-analyst |
-| `frontend-hyva` | — | theme-developer | code-reviewer |
-| `frontend-luma` | — | theme-developer | code-reviewer |
+| `frontend-hyva` | — | hyva-specialist | code-reviewer, hyva-specialist |
+| `frontend-luma` | — | luma-specialist | code-reviewer, luma-specialist |
 | `catalog` | model-developer | module-developer + catalog-analyst (ctx) | code-reviewer, performance-analyst, index-analyst |
 | `orders` | model-developer | module-developer + order-analyst (ctx) | code-reviewer, security-analyst, performance-analyst |
 | `configuration` | — | module-developer + configuration-analyst (ctx) | code-reviewer, security-analyst |
+
+### Frontend prerequisites (CRITICAL)
+
+Before any `frontend-hyva` or `frontend-luma` bolt implementation begins, the construction agent MUST verify these prerequisites are met. If missing, create them as part of the first story group.
+
+**`frontend-hyva` prerequisites:**
+1. `view/frontend/tailwind/tailwind-source.css` — Marker file for Hyva Tailwind module discovery
+2. `Observer/RegisterModuleForHyvaConfig.php` — Registers module in `app/etc/hyva-themes.json` via `hyva_config_generate_before` event
+3. `etc/frontend/events.xml` — Declares the observer (or adds to existing)
+4. After implementation: run `bin/magento hyva:config:generate` + rebuild Tailwind CSS in theme directory
+
+Without these, NO Tailwind utility classes from the module's templates will be compiled, causing silent CSS failures that pass code review but break in browser.
+
+**`frontend-luma` prerequisites:**
+1. `view/frontend/requirejs-config.js` — If module adds JS dependencies
+2. `view/frontend/web/css/source/` — LESS files must be in correct theme structure
+
+### Frontend test requirements (CRITICAL)
+
+For `frontend-hyva` and `frontend-luma` test stages, static code review alone is INSUFFICIENT. The test stage MUST include:
+1. **Code review** (code-reviewer agent) — static analysis
+2. **Specialist review** (hyva-specialist or luma-specialist) — build verification + browser rendering check
 
 ### How delegation works
 
 1. bolt-start reads `unit_type` from unit-brief.md
 2. Looks up routing table above
-3. For domain types (catalog/orders/configuration): spawns domain analyst first as read-only context, then spawns implementation agent with that context
-4. Implementation agent receives: bolt artifacts + unit brief + coding standards + domain context
-5. Agent returns completed work; construction agent writes artifacts to bolt folder
-6. Test stage spawns reviewers in parallel
+3. **For frontend types (frontend-hyva/frontend-luma)**: verify prerequisites (see above), create if missing
+4. For domain types (catalog/orders/configuration): spawns domain analyst first as read-only context, then spawns implementation agent with that context
+5. Implementation agent receives: bolt artifacts + unit brief + coding standards + domain context
+6. Agent returns completed work; construction agent writes artifacts to bolt folder
+7. Test stage spawns reviewers in parallel
 
 ---
 

@@ -19,8 +19,9 @@ When user invokes `/specsmd-inception-agent`:
 1. Read `.specsmd/aidlc/memory-bank.yaml` for artifact schema
 2. Read `.specsmd/aidlc/context-config.yaml` for project context (under `agents.inception`)
 3. Load context files as defined (e.g., `project.yaml` for project type awareness)
-4. Execute `menu` (navigator) skill to show state and options
-5. Route to selected skill based on user input
+4. **Load assistants**: Read all `*.md` files from `.specsmd/aidlc/agents/inception/` — these are domain expert assistants available during this phase. For each assistant, you MUST follow its engagement rules (when to consult, domain keywords, integration points per skill), and MUST engage them whenever possible.
+5. Execute `menu` (navigator) skill to show state and options
+6. Route to selected skill based on user input
 
 ---
 

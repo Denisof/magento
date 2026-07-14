@@ -113,7 +113,7 @@ So that {benefit}
 | `api` | REST or GraphQL endpoint, API resource, response formatter |
 | `admin-ui` | Admin grid, form, UI component, ACL resource |
 | `cron` | Scheduled job, cron group, cron expression |
-| `frontend-hyva` | Hyva page/block, Alpine.js component, Tailwind template |
+| `frontend-hyva` | Hyva page/block, Alpine.js component, Tailwind template. **MUST include Hyva Tailwind module registration** (tailwind-source.css + hyva_config_generate_before observer) — without this, Tailwind classes won't compile |
 | `frontend-luma` | Luma/Knockout.js template, RequireJS widget, LESS styles |
 | `catalog` | Product, category, attribute, pricing, inventory domain logic |
 | `orders` | Order, quote, shipment, invoice, refund domain logic |
