@@ -29,6 +29,23 @@ API-only deployment installs just the first two.
   *Configuration* below. Without one, limiting degrades to a silent no-op; nothing
   else in the module depends on Redis.
 
+## Local environment (ddev)
+
+The repo ships a ready [ddev](https://ddev.readthedocs.io/) stack (PHP 8.3, MySQL 8,
+Elasticsearch 7, Redis, RabbitMQ) under `.ddev/`. With Docker and ddev installed:
+
+```bash
+ddev start                 # bring up the containers
+ddev composer install      # install dependencies inside the web container
+ddev install-magento       # drop/create the database and run setup:install
+                           # (asks for confirmation; --force to skip)
+```
+
+The store comes up at `https://magento.ddev.site/` with admin `admin` / `Admin123!`
+(override via `MAGENTO_ADMIN_USER` / `MAGENTO_ADMIN_PASS` / `MAGENTO_ADMIN_EMAIL`
+before running the install). Day-to-day helpers: `ddev ssh` for a shell,
+`ddev exec bin/magento …` for one-off commands, `ddev redis-cli`, `ddev rabbitmq`.
+
 ## Installation
 
 The modules live in `app/code/Vendor/`. From the Magento root:
