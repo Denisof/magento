@@ -38,7 +38,7 @@
 /.editorconfig
 
 # Local environment
-/.ddev/
+# .ddev is tracked; its volatile parts are excluded by .ddev/.gitignore
 /.env
 /.mcp.json
 /.playwright-mcp/

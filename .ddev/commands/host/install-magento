@@ -1,0 +1,112 @@
+#!/usr/bin/env bash
+
+## Description: Install (or fresh reinstall) the Magento app into the DDEV environment
+## Usage: install-magento [--force]
+## Example: "ddev install-magento"
+
+set -euo pipefail
+
+usage() {
+  echo "Usage: ddev install-magento [--force]"
+  echo ""
+  echo "Drops and recreates the 'magento' database, then runs bin/magento setup:install"
+  echo "configured for this DDEV environment (MySQL, Elasticsearch 7, RabbitMQ)."
+  echo ""
+  echo "  --force   skip the confirmation prompt before dropping the database"
+  echo ""
+  echo "Admin credentials can be overridden via MAGENTO_ADMIN_USER / MAGENTO_ADMIN_PASS /"
+  echo "MAGENTO_ADMIN_EMAIL environment variables."
+}
+
+FORCE=0
+for arg in "$@"; do
+  case "$arg" in
+    -h|--help) usage; exit 0 ;;
+    --force) FORCE=1 ;;
+    *) echo "Unknown argument: $arg"; usage; exit 1 ;;
+  esac
+done
+
+if [ "$FORCE" -ne 1 ]; then
+  read -r -p "This will DROP the 'magento' database and reinstall. Continue? [y/N] " answer
+  case "$answer" in
+    [yY]|[yY][eE][sS]) ;;
+    *) echo "Aborted."; exit 1 ;;
+  esac
+fi
+
+BASE_URL="https://magento.ddev.site/"
+ADMIN_USER="${MAGENTO_ADMIN_USER:-admin}"
+ADMIN_PASS="${MAGENTO_ADMIN_PASS:-Admin123!}"
+ADMIN_EMAIL="${MAGENTO_ADMIN_EMAIL:-dloschakov@gmail.com}"
+
+echo "==> Installing composer dependencies"
+ddev composer install
+
+echo "==> Ensuring writable directories exist"
+ddev exec 'mkdir -p pub/static pub/media var generated && chmod -R u+w pub/static pub/media var generated app/etc'
+
+echo "==> Removing stale env.php and generated artifacts"
+ddev exec 'rm -f app/etc/env.php && rm -rf var/cache/* var/page_cache/* var/view_preprocessed/* generated/code/* generated/metadata/*'
+
+echo "==> Recreating database 'magento'"
+ddev mysql -uroot -proot -e "DROP DATABASE IF EXISTS magento; CREATE DATABASE magento CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;"
+
+echo "==> Running setup:install"
+ddev exec bin/magento setup:install \
+  --base-url="${BASE_URL}" \
+  --db-host=db \
+  --db-name=magento \
+  --db-user=root \
+  --db-password=root \
+  --search-engine=elasticsearch7 \
+  --elasticsearch-host=elasticsearch \
+  --elasticsearch-port=9200 \
+  --elasticsearch-index-prefix=magento \
+  --amqp-host=rabbitmq \
+  --amqp-port=5672 \
+  --amqp-user=rabbitmq \
+  --amqp-password=rabbitmq \
+  --amqp-virtualhost=/ \
+  --session-save=db \
+  --backend-frontname=admin \
+  --admin-firstname=Admin \
+  --admin-lastname=User \
+  --admin-email="${ADMIN_EMAIL}" \
+  --admin-user="${ADMIN_USER}" \
+  --admin-password="${ADMIN_PASS}" \
+  --language=en_US \
+  --currency=USD \
+  --timezone=UTC \
+  --use-rewrites=1 \
+  --cleanup-database
+
+echo "==> Installing sample data (requires repo.magento.com credentials in auth.json)"
+ddev exec 'php -d memory_limit=-1 bin/magento sampledata:deploy'
+# the composer installer does not reliably place sample media; copy it and sync the
+# media gallery DB or CMS sample data fixtures fail on missing media assets
+ddev exec 'cp -Rn vendor/magento/sample-data-media/catalog vendor/magento/sample-data-media/downloadable vendor/magento/sample-data-media/wysiwyg pub/media/ 2>/dev/null || true'
+ddev exec bin/magento media-gallery:sync
+ddev exec 'php -d memory_limit=-1 bin/magento setup:upgrade'
+
+echo "==> Setting Hyva/default as the active frontend theme"
+HYVA_THEME_ID=$(ddev mysql -uroot -proot -N -e "SELECT theme_id FROM magento.theme WHERE theme_path='Hyva/default' AND area='frontend';")
+if [ -n "$HYVA_THEME_ID" ]; then
+  # config:set rejects design/* paths (design config, not system config) - write directly
+  ddev mysql -uroot -proot -e "INSERT INTO magento.core_config_data (scope, scope_id, path, value) VALUES ('default', 0, 'design/theme/theme_id', '$HYVA_THEME_ID') ON DUPLICATE KEY UPDATE value='$HYVA_THEME_ID';"
+else
+  echo "WARNING: Hyva/default theme not found; leaving default theme active"
+fi
+
+echo "==> Post-install configuration"
+# clear generated code first: deploy:mode:set races with mutagen sync when deleting it
+ddev exec 'rm -rf generated/code/* generated/metadata/*'
+ddev exec bin/magento deploy:mode:set developer
+ddev exec bin/magento module:disable Magento_TwoFactorAuth Magento_AdminAdobeImsTwoFactorAuth || true
+ddev exec bin/magento indexer:reindex
+ddev exec bin/magento cache:flush
+
+echo ""
+echo "Done."
+echo "  Storefront: ${BASE_URL}"
+echo "  Admin:      ${BASE_URL}admin  (${ADMIN_USER} / ${ADMIN_PASS})"
